@@ -1176,12 +1176,13 @@ const firebaseConfig = {
     let bearDefeated = false;
     let bearRespawnTimer = 0;
     let bearAttackTimer = 0;
+    let bearNearby = false;
     const snowballs = [];
     function updateBearHealthUI() {
       const hp = Math.max(0, Math.min(100, Math.round(bearHealth)));
       bearHealthFillEl.style.width = hp + "%";
       bearHealthValueEl.textContent = hp + "/100";
-      bearStatusEl.classList.toggle("hidden", bearDefeated || hp >= 100);
+      bearStatusEl.classList.toggle("hidden", bearDefeated || !bearNearby);
     }
     function syncBearHit() {
       if (!currentRoomCode || isSoloMode || !playerId || !firestoreReady || !db) return;
@@ -2290,6 +2291,9 @@ const firebaseConfig = {
         const bp = bearGroup.position;
         const pp = playerAvatar.root.position;
         const distance = Math.hypot(pp.x - bp.x, pp.z - bp.z);
+        const wasBearNearby = bearNearby;
+        bearNearby = distance < 16;
+        if (bearNearby !== wasBearNearby) updateBearHealthUI();
         let tx = bearHome.x + Math.cos(elapsed * 0.32) * 4.5;
         let tz = bearHome.z + Math.sin(elapsed * 0.32) * 4.5;
         let bearSpeed = 1.05;
