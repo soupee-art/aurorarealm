@@ -126,6 +126,13 @@
       <div id="quest-text" class="mt-1.5 text-xs text-amber-200 font-medium leading-snug">
         🍗 Quest: Catch the snowy hen in the east pines!
       </div>
+      <div class="mt-2 flex items-center gap-2">
+        <span class="text-[11px] text-rose-200 font-bold">❤️ HEALTH</span>
+        <div class="h-2.5 flex-1 max-w-40 rounded-full bg-slate-950/70 border border-white/15 overflow-hidden">
+          <div id="health-fill" class="h-full rounded-full bg-gradient-to-r from-rose-500 to-emerald-400 transition-all duration-200" style="width:100%"></div>
+        </div>
+        <span id="health-value" class="text-[11px] text-white font-bold tabular-nums">100/100</span>
+      </div>
     </div>
 
     <!-- Perspective & Utility Controls -->
@@ -356,6 +363,8 @@ const firebaseConfig = {
     const lobbyStatus = document.getElementById("lobby-status");
     const roomBadge = document.getElementById("room-badge");
     const questTextEl = document.getElementById("quest-text");
+    const healthFillEl = document.getElementById("health-fill");
+    const healthValueEl = document.getElementById("health-value");
 
     const joystickZone = document.getElementById("joystick-zone");
     const joystickKnob = document.getElementById("joystick-knob");
@@ -1047,6 +1056,30 @@ const firebaseConfig = {
     let questState = "catch";
     let completedFeastsCount = 0;
 
+    // Cozy survival health: the fox gets chilly far from warmth and recovers
+    // near the cabin or campfire. Zero health sends the fox safely home.
+    let playerHealth = 100;
+    let healthSyncTimer = 0;
+    function updateHealthUI() {
+      const hp = Math.max(0, Math.min(100, Math.round(playerHealth)));
+      healthFillEl.style.width = hp + "%";
+      healthValueEl.textContent = hp + "/100";
+      healthFillEl.classList.toggle("from-rose-500", hp > 30);
+      healthFillEl.classList.toggle("from-amber-400", hp <= 30);
+    }
+    function respawnAtCabin() {
+      playerHealth = 100;
+      isCurledUp = false;
+      playerAvatar.root.position.set(cabinPos.x, cabinPos.y + 0.25, cabinPos.z + 5.2);
+      playerAvatar.bodyPivot.scale.y = 1;
+      playerAvatar.bodyPivot.position.y = 0;
+      showToast("🏡 You got too cold and warmed up safely back at the cabin!");
+      playChime(520, 0.3);
+      updateHealthUI();
+      publishMultiplayerState();
+    }
+    updateHealthUI();
+
     const henGroup = new THREE.Group();
     const henBody = new THREE.Mesh(
       new THREE.SphereGeometry(0.34, 14, 12),
@@ -1100,8 +1133,14 @@ const firebaseConfig = {
         questTextEl.textContent = `🔥 Quest (2/3)${badge}: Bring the hen to the campfire or cabin & cook!`;
       } else if (questState === "eat") {
         questTextEl.textContent = `🍽️ Quest (3/3)${badge}: Go inside the cabin & press G to eat together!`;
-      } else {
-        questTextEl.textContent = `✨ Feast #${completedFeastsCount} served! Press G to hunt another hen!`;
+      } else if (questState === "done") {
+        questTextEl.textContent = `✨ Feast #${completedFeastsCount} served! Press G for a new forest quest!`;
+      } else if (questState === "tracks") {
+        questTextEl.textContent = "🐾 Forest quest (1/3): Follow the bear tracks in the north-east forest!";
+      } else if (questState === "berries") {
+        questTextEl.textContent = "🫐 Forest quest (2/3): Gather winter berries near the blue pines!";
+      } else if (questState === "return") {
+        questTextEl.textContent = "🏡 Forest quest (3/3): Bring the berries back to the cabin!";
       }
     }
     updateQuestUI();
@@ -1639,6 +1678,49 @@ const firebaseConfig = {
           } else {
             showToast("Step inside the cabin near the feast table and press G to eat together!");
           }
+        } else if (questState === "done") {
+          questState = "tracks";
+          updateQuestUI();
+          showToast("🐾 New quest: follow the bear tracks in the north-east forest!");
+          publishMultiplayerState();
+        } else if (questState === "tracks") {
+          const trackDist = Math.hypot(pPos.x - 25, pPos.z + 17);
+          if (trackDist < 5.5) {
+            questState = "berries";
+            updateQuestUI();
+            showToast("🐾 You found the bear's trail! Now gather winter berries near the blue pines.");
+            playChime(680, 0.2);
+            publishMultiplayerState();
+          } else {
+            showToast("Follow the bear tracks toward the north-east forest (around the far blue pines)!");
+          }
+        } else if (questState === "berries") {
+          const berryDist = Math.hypot(pPos.x - 12, pPos.z + 27);
+          if (berryDist < 5.5) {
+            questState = "return";
+            updateQuestUI();
+            showToast("🫐 Berry basket collected! Bring it back to the cabin.");
+            playChime(760, 0.2);
+            publishMultiplayerState();
+          } else {
+            showToast("Look for the winter berry patch near the blue pines, south of the tracks!");
+          }
+        } else if (questState === "return") {
+          if (distCabin < 5.5) {
+            questState = "done";
+            completedFeastsCount += 1;
+            playerHealth = Math.min(100, playerHealth + 25);
+            updateHealthUI();
+            updateQuestUI();
+            showToast("🏡 Supplies delivered! Quest complete — +25 health and a cozy reward!");
+            playChime(900, 0.35);
+            for (let i = 0; i < 3; i++) {
+              setTimeout(() => launchFirework(new THREE.Vector3((i - 1) * 8, 2, -38), true), i * 280);
+            }
+            publishMultiplayerState();
+          } else {
+            showToast("Take the winter berries back to the cabin and press G!");
+          }
         } else {
           resetHenQuestCycle();
           showToast("🐔 A fresh snowy hen appeared in the east forest — catch it again!");
@@ -1752,6 +1834,7 @@ const firebaseConfig = {
         // Sync the fox's actual body heading, not the camera look direction.
         yaw: Number(playerAvatar.root.rotation.y.toFixed(3)),
         curledUp: isCurledUp,
+        health: Math.round(playerHealth),
         doorOpen,
         questState
       };
@@ -1778,7 +1861,7 @@ const firebaseConfig = {
         doorOpen = data.doorOpen;
       }
 
-      const order = ["catch", "cook", "eat", "done"];
+      const order = ["catch", "cook", "eat", "done", "tracks", "berries", "return"];
       if (data.questState && order.indexOf(data.questState) !== -1) {
         if (typeof data.completedFeastsCount === "number" && data.completedFeastsCount > completedFeastsCount) {
           completedFeastsCount = data.completedFeastsCount;
@@ -2071,6 +2154,24 @@ const firebaseConfig = {
         henGroup.position.copy(henPos);
         henGroup.rotation.y = -angle;
       }
+
+      // Cold-weather survival: the forest becomes chilly far from the campfire.
+      // The cabin and campfire are safe warm zones that restore health.
+      const playerPosForHealth = playerAvatar.root.position;
+      const nearCabinWarmth = Math.hypot(playerPosForHealth.x - cabinPos.x, playerPosForHealth.z - cabinPos.z) < 9;
+      const nearFireWarmth = Math.hypot(playerPosForHealth.x - campfirePos.x, playerPosForHealth.z - campfirePos.z) < 8;
+      const farIntoForest = Math.hypot(playerPosForHealth.x, playerPosForHealth.z) > 28;
+      if (nearCabinWarmth || nearFireWarmth) {
+        playerHealth = Math.min(100, playerHealth + 8 * dt);
+      } else if (farIntoForest) {
+        playerHealth = Math.max(0, playerHealth - 3.5 * dt);
+      }
+      healthSyncTimer += dt;
+      if (healthSyncTimer >= 0.25) {
+        healthSyncTimer = 0;
+        updateHealthUI();
+      }
+      if (playerHealth <= 0) respawnAtCabin();
 
       // Compute Horizontal Movement Input (Windows + Mobile Joystick)
       let moveForward = 0; // +1 forward, -1 backward
