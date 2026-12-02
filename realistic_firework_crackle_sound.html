@@ -1,0 +1,2127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Snowfox Aurora — Cozy 3D Winter Multiplayer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050b18;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+      user-select: none;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Fredoka', sans-serif;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    .glass {
+      background: rgba(8, 16, 32, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(167, 243, 208, 0.22);
+    }
+
+    .game-btn {
+      transition: transform 0.14s ease, box-shadow 0.18s ease, background 0.18s ease;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    .game-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .game-btn:active {
+      transform: translateY(1px) scale(0.97);
+    }
+
+    /* Mobile Virtual Joystick */
+    #joystick-zone {
+      position: fixed;
+      left: 20px;
+      bottom: 22px;
+      width: 132px;
+      height: 132px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.48);
+      border: 2px solid rgba(110, 231, 183, 0.45);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45), inset 0 0 22px rgba(52, 211, 153, 0.14);
+      z-index: 30;
+      touch-action: none;
+      display: none;
+    }
+
+    #joystick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 54px;
+      height: 54px;
+      margin-left: -27px;
+      margin-top: -27px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 30% 30%, #a7f3d0, #10b981 65%, #047857);
+      border: 2px solid rgba(255, 255, 255, 0.75);
+      box-shadow: 0 6px 16px rgba(16, 185, 129, 0.55);
+      pointer-events: none;
+    }
+
+    /* Custom subtle scrollbar for chat */
+    #chat-messages::-webkit-scrollbar {
+      width: 5px;
+    }
+    #chat-messages::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Fullscreen 3D World Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Toast / Status Banner -->
+  <div id="toast" class="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full glass text-xs sm:text-sm font-semibold text-emerald-200 opacity-0 transition-opacity duration-300 text-center max-w-[90vw]">
+    Welcome to Snowfox Aurora!
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOP HUD BAR                                                           -->
+  <!-- ===================================================================== -->
+  <div id="top-hud" class="hidden fixed top-3 left-3 right-3 z-30 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+    <!-- Room & Quest Status -->
+    <div class="glass rounded-2xl px-3.5 py-2.5 pointer-events-auto max-w-xs sm:max-w-sm">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="font-display font-bold text-sm text-emerald-200">Snowfox Aurora</span>
+        <span id="room-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 font-mono"></span>
+        <button id="btn-copy-code" class="text-[11px] px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 font-semibold transition">
+          Copy
+        </button>
+      </div>
+      <div id="quest-text" class="mt-1.5 text-xs text-amber-200 font-medium leading-snug">
+        🍗 Quest: Catch the snowy hen in the east pines!
+      </div>
+    </div>
+
+    <!-- Perspective & Utility Controls -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto flex-wrap justify-end">
+      <button id="btn-view-toggle" class="game-btn px-3 py-2 rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-700 border border-indigo-300/40 text-white text-xs sm:text-sm font-bold">
+        👁️ View: FPP
+      </button>
+      <button id="btn-joystick-toggle" class="game-btn px-3 py-2 rounded-xl bg-gradient-to-b from-slate-700 to-slate-800 border border-slate-400/30 text-slate-100 text-xs sm:text-sm font-semibold">
+        🕹️ Stick
+      </button>
+      <button id="btn-sound-toggle" class="game-btn px-3 py-2 rounded-xl bg-gradient-to-b from-slate-700 to-slate-800 border border-slate-400/30 text-slate-100 text-xs sm:text-sm font-semibold">
+        🔊 Sound
+      </button>
+      <button id="btn-leave-room" class="game-btn px-3 py-2 rounded-xl bg-gradient-to-b from-rose-600/80 to-rose-800/90 border border-rose-300/30 text-white text-xs sm:text-sm font-semibold">
+        Exit
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- CONTEXTUAL ACTION PROMPT (DOOR / QUEST / CURL UP / FIREWORK)            -->
+  <!-- ===================================================================== -->
+  <div id="action-bar" class="hidden fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 flex-wrap justify-center max-w-[95vw]">
+    <button id="btn-interact" class="game-btn px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/60 text-slate-950 text-xs sm:text-sm font-extrabold">
+      🚪 Door / Quest (E/G)
+    </button>
+    <button id="btn-curl" class="game-btn px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 border border-emerald-200/60 text-slate-950 text-xs sm:text-sm font-extrabold">
+      🧣 Curl Up (C)
+    </button>
+    <button id="btn-firework" class="game-btn px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-pink-500 to-purple-700 border border-pink-300/50 text-white text-xs sm:text-sm font-extrabold">
+      🎆 Firework (F)
+    </button>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MOBILE VIRTUAL JOYSTICK                                               -->
+  <!-- ===================================================================== -->
+  <div id="joystick-zone" aria-label="Movement Joystick">
+    <div id="joystick-knob"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- IN-GAME COZY MESSAGE CHAT                                             -->
+  <!-- ===================================================================== -->
+  <div id="chat-panel" class="hidden fixed right-3 bottom-3 z-30 w-[calc(100vw-164px)] sm:w-80 glass rounded-2xl overflow-hidden flex flex-col shadow-2xl">
+    <div class="px-3 py-2 bg-white/5 border-b border-white/10 flex items-center justify-between">
+      <span class="text-xs font-bold text-emerald-200 flex items-center gap-1.5">
+        💬 Fox Chat
+      </span>
+      <button id="btn-toggle-chat" class="text-[11px] text-slate-300 hover:text-white px-1.5 py-0.5 rounded bg-white/10">
+        Hide
+      </button>
+    </div>
+    <div id="chat-body" class="flex flex-col">
+      <div id="chat-messages" class="h-28 sm:h-32 overflow-y-auto px-3 py-2 space-y-1.5 text-xs">
+        <div class="text-slate-300/90 italic">
+          ✨ Share your room code so your friend can join & chat!
+        </div>
+      </div>
+      <form id="chat-form" class="flex items-center gap-1.5 p-2 border-t border-white/10 bg-slate-950/50">
+        <input
+          id="chat-input"
+          type="text"
+          maxlength="140"
+          placeholder="Say something cozy..."
+          autocomplete="off"
+          class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400"
+        />
+        <button type="submit" class="game-btn px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold">
+          Send
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- START / LOBBY OVERLAY                                                 -->
+  <!-- ===================================================================== -->
+  <div id="lobby-overlay" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[3px]">
+    <div class="glass w-full max-w-md rounded-3xl p-6 sm:p-7 shadow-2xl space-y-4">
+      <div class="text-center space-y-1">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 text-xs font-semibold">
+          🌌 Cozy 3D Winter World • FPP & TPP • Hen Quest
+        </div>
+        <h1 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          Snowfox Aurora
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300">
+          Play as a cozy snow fox with a friend, enter the roofed cabin, catch & cook a forest hen, and watch the aurora & fireworks!
+        </p>
+      </div>
+
+      <!-- Fox Name & Fur Color -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] uppercase tracking-wider text-slate-300 font-semibold mb-1">
+            Your Fox Name
+          </label>
+          <input
+            id="fox-name-input"
+            type="text"
+            maxlength="16"
+            value="SnowFox"
+            class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-sm text-white focus:outline-none focus:border-emerald-400"
+          />
+        </div>
+        <div>
+          <label class="block text-[11px] uppercase tracking-wider text-slate-300 font-semibold mb-1">
+            Fox Coat
+          </label>
+          <select id="fox-coat-select" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-sm text-white focus:outline-none focus:border-emerald-400">
+            <option value="#f97316">🧡 Sunset Amber</option>
+            <option value="#e2e8f0">🤍 Arctic Frost</option>
+            <option value="#fb923c">🦊 Classic Ginger</option>
+            <option value="#c084fc">💜 Twilight Lavender</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Create Room -->
+      <button id="btn-create-room" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-slate-950 font-display font-bold text-base">
+        ✨ Create Cozy Multiplayer Room
+      </button>
+
+      <!-- Join Existing Room -->
+      <div class="flex items-center gap-2">
+        <input
+          id="join-code-input"
+          type="text"
+          maxlength="6"
+          placeholder="Room Code (e.g. FOX42)"
+          class="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-white/10 border border-white/15 text-sm uppercase tracking-widest text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400"
+        />
+        <button id="btn-join-room" class="game-btn px-4 py-2.5 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-sm">
+          Join
+        </button>
+      </div>
+
+      <!-- Instant Play Button -->
+      <button id="btn-quick-play" class="game-btn w-full py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/20 text-emerald-200 font-bold text-xs sm:text-sm">
+        🦊 Enter Snow World Right Now
+      </button>
+
+      <div id="lobby-status" class="text-center text-xs text-amber-300 min-h-[18px]"></div>
+
+      <div class="text-[11px] text-slate-400 leading-relaxed border-t border-white/10 pt-3">
+        <strong>Windows:</strong> <code>WASD</code> / Arrows to walk (<code>A</code> = left, <code>D</code> = right), drag mouse to look up/around, <code>V</code> = FPP/TPP, <code>E</code> = Door, <code>G</code> = Quest, <code>C</code> = Curl up, <code>F</code> = Firework.<br />
+        <strong>Mobile / Android:</strong> Left joystick to walk, swipe screen to look around & up at the sky, tap action buttons & chat.
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- GAME LOGIC & 3D WORLD                                                 -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      onSnapshot,
+      collection,
+      addDoc,
+      query,
+      orderBy,
+      limit,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // Optional public/demo Firebase config — multiplayer gracefully falls back to
+    // local/broadcast sync if Firestore keys are not customized.
+    const firebaseConfig = {
+      apiKey: "AIzaSyDemoKeyForSnowfoxAurora123456",
+      authDomain: "snowfox-aurora-demo.firebaseapp.com",
+      projectId: "snowfox-aurora-demo",
+      storageBucket: "snowfox-aurora-demo.appspot.com",
+      messagingSenderId: "1234567890",
+      appId: "1:1234567890:web:abcdef123456"
+    };
+
+    let db = null;
+    let firestoreReady = false;
+    try {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      firestoreReady = true;
+    } catch (err) {
+      firestoreReady = false;
+    }
+
+    // -----------------------------------------------------------------------
+    // DOM REFERENCES
+    // -----------------------------------------------------------------------
+    const canvas = document.getElementById("game-canvas");
+    const toastEl = document.getElementById("toast");
+    const topHud = document.getElementById("top-hud");
+    const actionBar = document.getElementById("action-bar");
+    const chatPanel = document.getElementById("chat-panel");
+    const chatBody = document.getElementById("chat-body");
+    const chatMessages = document.getElementById("chat-messages");
+    const chatForm = document.getElementById("chat-form");
+    const chatInput = document.getElementById("chat-input");
+    const lobbyOverlay = document.getElementById("lobby-overlay");
+    const lobbyStatus = document.getElementById("lobby-status");
+    const roomBadge = document.getElementById("room-badge");
+    const questTextEl = document.getElementById("quest-text");
+
+    const joystickZone = document.getElementById("joystick-zone");
+    const joystickKnob = document.getElementById("joystick-knob");
+
+    // -----------------------------------------------------------------------
+    // HELPER FUNCTIONS
+    // -----------------------------------------------------------------------
+    let toastTimer = null;
+    function showToast(msg, duration = 2800) {
+      toastEl.textContent = msg;
+      toastEl.style.opacity = "1";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.style.opacity = "0";
+      }, duration);
+    }
+
+    function isMobileDevice() {
+      return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+        (window.matchMedia && window.matchMedia("(pointer: coarse)").matches && window.innerWidth < 900);
+    }
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      for (let i = 0; i < 5; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    // -----------------------------------------------------------------------
+    // GENTLE COZY SOUND SYNTHESIZER (WEB AUDIO API)
+    // -----------------------------------------------------------------------
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function playChime(freq = 520, duration = 0.18, type = "sine") {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.25, audioCtx.currentTime + duration);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    function playFireworkPop() {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(240 + Math.random() * 140, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(55, audioCtx.currentTime + 0.32);
+        gain.gain.setValueAtTime(0.11, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.34);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.35);
+      } catch (_) {}
+    }
+
+    function playFireworkLaunch() {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+
+        // Rising whistle tone
+        const whistle = audioCtx.createOscillator();
+        const whistleGain = audioCtx.createGain();
+        whistle.type = "sine";
+        whistle.frequency.setValueAtTime(420 + Math.random() * 120, now);
+        whistle.frequency.exponentialRampToValueAtTime(1450 + Math.random() * 350, now + 0.55);
+        whistleGain.gain.setValueAtTime(0.001, now);
+        whistleGain.gain.linearRampToValueAtTime(0.045, now + 0.08);
+        whistleGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.58);
+        whistle.connect(whistleGain);
+        whistleGain.connect(audioCtx.destination);
+        whistle.start(now);
+        whistle.stop(now + 0.6);
+
+        // Filtered whoosh burst
+        const bufferSize = Math.floor(audioCtx.sampleRate * 0.45);
+        const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+        }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(900, now);
+        filter.frequency.exponentialRampToValueAtTime(2200, now + 0.42);
+        filter.Q.value = 2.2;
+        const nGain = audioCtx.createGain();
+        nGain.gain.setValueAtTime(0.06, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(audioCtx.destination);
+        noise.start(now);
+      } catch (_) {}
+    }
+
+    function playFireworkBoom() {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+
+        // Sharp initial concussive report + deep chest thump
+        const sub = audioCtx.createOscillator();
+        const subGain = audioCtx.createGain();
+        sub.type = "sine";
+        sub.frequency.setValueAtTime(175 + Math.random() * 45, now);
+        sub.frequency.exponentialRampToValueAtTime(32, now + 0.42);
+        subGain.gain.setValueAtTime(0.32, now);
+        subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        sub.connect(subGain);
+        subGain.connect(audioCtx.destination);
+        sub.start(now);
+        sub.stop(now + 0.46);
+
+        // Layer 1: Crisp initial crack/bang noise burst
+        const bangLen = Math.floor(audioCtx.sampleRate * 0.35);
+        const bangBuf = audioCtx.createBuffer(1, bangLen, audioCtx.sampleRate);
+        const bangData = bangBuf.getChannelData(0);
+        for (let i = 0; i < bangLen; i++) {
+          const t = i / bangLen;
+          bangData[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.6);
+        }
+        const bangSrc = audioCtx.createBufferSource();
+        bangSrc.buffer = bangBuf;
+        const bangFilter = audioCtx.createBiquadFilter();
+        bangFilter.type = "highpass";
+        bangFilter.frequency.setValueAtTime(240, now);
+        const bangGain = audioCtx.createGain();
+        bangGain.gain.setValueAtTime(0.36, now);
+        bangGain.gain.exponentialRampToValueAtTime(0.002, now + 0.35);
+        bangSrc.connect(bangFilter);
+        bangFilter.connect(bangGain);
+        bangGain.connect(audioCtx.destination);
+        bangSrc.start(now);
+
+        // Layer 2: Dense popping/crackle sparks ("pop-pop-pzz-pop") over 1.35 seconds
+        const crackleDur = 1.35;
+        const crackleLen = Math.floor(audioCtx.sampleRate * crackleDur);
+        const crackleBuf = audioCtx.createBuffer(1, crackleLen, audioCtx.sampleRate);
+        const crackleData = crackleBuf.getChannelData(0);
+
+        let burstRemaining = 0;
+        let burstAmp = 0;
+        let burstFreqDecay = 0.992;
+        let phase = 0;
+
+        for (let i = 0; i < crackleLen; i++) {
+          const progress = i / crackleLen;
+          const envelope = Math.pow(1 - progress, 1.35);
+
+          // Trigger frequent crisp individual firecracker pops/crackles
+          if (burstRemaining <= 0 && Math.random() < 0.0065 * (1.15 - progress * 0.7)) {
+            burstRemaining = 18 + Math.floor(Math.random() * 42); // short snappy pop
+            burstAmp = (0.45 + Math.random() * 0.55) * envelope;
+            burstFreqDecay = 0.86 + Math.random() * 0.1;
+            phase = Math.random() * Math.PI * 2;
+          }
+
+          if (burstRemaining > 0) {
+            phase += 0.55 + Math.random() * 0.9;
+            const snap = (Math.sin(phase) * 0.65 + (Math.random() * 2 - 1) * 0.55) * burstAmp;
+            crackleData[i] = snap;
+            burstAmp *= burstFreqDecay;
+            burstRemaining--;
+          } else {
+            crackleData[i] = 0;
+          }
+        }
+
+        const crackleSrc = audioCtx.createBufferSource();
+        crackleSrc.buffer = crackleBuf;
+
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(2600, now);
+        bp.Q.value = 0.85;
+
+        const crackleGain = audioCtx.createGain();
+        crackleGain.gain.setValueAtTime(0.42, now);
+        crackleGain.gain.exponentialRampToValueAtTime(0.002, now + crackleDur);
+
+        crackleSrc.connect(bp);
+        bp.connect(crackleGain);
+        crackleGain.connect(audioCtx.destination);
+        crackleSrc.start(now + 0.03);
+      } catch (_) {}
+    }
+
+    // -----------------------------------------------------------------------
+    // THREE.JS SCENE, LIGHTING, AURORA & TERRAIN
+    // -----------------------------------------------------------------------
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050b1a);
+    scene.fog = new THREE.FogExp2(0x09162b, 0.011);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 320);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    // Cozy moon & aurora ambient lighting
+    const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x1e293b, 0.85);
+    scene.add(hemiLight);
+
+    const moonLight = new THREE.DirectionalLight(0xc7d2fe, 0.9);
+    moonLight.position.set(-28, 42, -35);
+    moonLight.castShadow = true;
+    moonLight.shadow.mapSize.set(1024, 1024);
+    moonLight.shadow.camera.near = 5;
+    moonLight.shadow.camera.far = 130;
+    const d = 45;
+    moonLight.shadow.camera.left = -d;
+    moonLight.shadow.camera.right = d;
+    moonLight.shadow.camera.top = d;
+    moonLight.shadow.camera.bottom = -d;
+    scene.add(moonLight);
+
+    // Glowing Moon disc high in the sky
+    const moonMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(4.2, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+    );
+    moonMesh.position.set(-45, 58, -75);
+    scene.add(moonMesh);
+
+    // Twinkling Starfield
+    const starCount = 900;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI * 0.46;
+      const r = 135 + Math.random() * 25;
+      starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      starPositions[i * 3 + 1] = Math.max(12, r * Math.cos(phi));
+      starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.9, transparent: true, opacity: 0.85 });
+    const stars = new THREE.Points(starGeo, starMat);
+    scene.add(stars);
+
+    // Undulating Aurora Borealis Curtain
+    const auroraUniforms = {
+      uTime: { value: 0 }
+    };
+    const auroraMat = new THREE.ShaderMaterial({
+      uniforms: auroraUniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 pos = position;
+          pos.z += sin(pos.x * 0.08 + uTime * 0.7) * 5.5 + cos(pos.x * 0.04 - uTime * 0.4) * 3.0;
+          pos.y += sin(pos.x * 0.12 + uTime * 0.9) * 2.2;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          float wave = sin(vUv.x * 26.0 + uTime * 1.4) * 0.5 + 0.5;
+          float shimmer = sin(vUv.x * 65.0 - uTime * 2.2) * 0.5 + 0.5;
+          float verticalFade = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+          float edgeFade = smoothstep(0.0, 0.15, vUv.x) * smoothstep(1.0, 0.85, vUv.x);
+
+          vec3 emerald = vec3(0.12, 0.95, 0.62);
+          vec3 violet = vec3(0.56, 0.28, 0.95);
+          vec3 cyan = vec3(0.15, 0.78, 0.98);
+
+          vec3 col = mix(emerald, cyan, wave * 0.6);
+          col = mix(col, violet, smoothstep(0.55, 0.95, shimmer * wave));
+
+          float alpha = verticalFade * edgeFade * (0.28 + 0.35 * wave * shimmer);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `
+    });
+    const auroraGeo = new THREE.PlaneGeometry(150, 26, 90, 16);
+    const auroraMesh = new THREE.Mesh(auroraGeo, auroraMat);
+    auroraMesh.position.set(0, 36, -58);
+    auroraMesh.rotation.x = 0.18;
+    scene.add(auroraMesh);
+
+    // Secondary soft aurora ribbon overhead so looking straight up is magical
+    const auroraOverhead = new THREE.Mesh(auroraGeo, auroraMat);
+    auroraOverhead.position.set(0, 44, -10);
+    auroraOverhead.rotation.x = 0.45;
+    auroraOverhead.scale.set(0.9, 0.75, 1);
+    scene.add(auroraOverhead);
+
+    // Snowy Meadow Ground (expanded walkable area)
+    function getTerrainHeight(x, z) {
+      // Keep cabin pad & central campfire clearing gently flat
+      const distCamp = Math.hypot(x - 0, z - 6);
+      const distCabin = Math.hypot(x - (-9), z - (-6));
+      const flatFactor = Math.min(1, Math.max(0, (Math.min(distCamp, distCabin) - 9) / 18));
+      const hill =
+        (Math.sin(x * 0.045) * Math.cos(z * 0.045) * 1.55 +
+          Math.sin(x * 0.02 + z * 0.018) * 2.4) *
+        flatFactor;
+      return Math.max(-0.4, hill);
+    }
+
+    const groundGeo = new THREE.PlaneGeometry(260, 260, 120, 120);
+    groundGeo.rotateX(-Math.PI / 2);
+    const gPos = groundGeo.attributes.position;
+    for (let i = 0; i < gPos.count; i++) {
+      const gx = gPos.getX(i);
+      const gz = gPos.getZ(i);
+      gPos.setY(i, getTerrainHeight(gx, gz));
+    }
+    groundGeo.computeVertexNormals();
+
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.9,
+      metalness: 0.04
+    });
+    const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    // Distant Snow Mountains framing the valley & fireworks
+    const mountainMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 });
+    const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
+    for (let i = 0; i < 14; i++) {
+      const angle = (i / 14) * Math.PI * 2;
+      const dist = 78 + (i % 3) * 12;
+      const mx = Math.cos(angle) * dist;
+      const mz = Math.sin(angle) * dist;
+      const mh = 18 + (i % 4) * 7;
+      const mr = 14 + (i % 3) * 5;
+
+      const mGroup = new THREE.Group();
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), mountainMat);
+      cone.position.y = mh * 0.5 - 1;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.42, mh * 0.36, 7), snowCapMat);
+      cap.position.y = mh * 0.82 - 1;
+      mGroup.add(cone, cap);
+      mGroup.position.set(mx, 0, mz);
+      scene.add(mGroup);
+    }
+
+    // -----------------------------------------------------------------------
+    // SNOWY PINE TREES & FOREST AREA (EAST SIDE FOR HEN QUEST)
+    // -----------------------------------------------------------------------
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 });
+    const pineMat = new THREE.MeshStandardMaterial({ color: 0x0f3d2e, roughness: 0.85 });
+    const treeSnowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 });
+
+    const treeObstacles = [];
+    function createPineTree(x, z, scale = 1) {
+      const y = getTerrainHeight(x, z);
+      const tree = new THREE.Group();
+
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.34 * scale, 1.8 * scale, 7), trunkMat);
+      trunk.position.y = 0.9 * scale;
+      trunk.castShadow = true;
+      tree.add(trunk);
+
+      const tiers = [
+        { r: 1.9 * scale, h: 2.4 * scale, y: 2.3 * scale },
+        { r: 1.45 * scale, h: 2.1 * scale, y: 3.7 * scale },
+        { r: 0.95 * scale, h: 1.8 * scale, y: 4.9 * scale }
+      ];
+      tiers.forEach((t) => {
+        const foliage = new THREE.Mesh(new THREE.ConeGeometry(t.r, t.h, 7), pineMat);
+        foliage.position.y = t.y;
+        foliage.castShadow = true;
+        const snowCap = new THREE.Mesh(new THREE.ConeGeometry(t.r * 0.78, t.h * 0.42, 7), treeSnowMat);
+        snowCap.position.y = t.y + t.h * 0.32;
+        tree.add(foliage, snowCap);
+      });
+
+      tree.position.set(x, y, z);
+      scene.add(tree);
+      treeObstacles.push({ x, z, radius: 0.85 * scale });
+    }
+
+    // Ring of trees around perimeter + cozy forest grove on the East (+X) side
+    const treeCoords = [
+      // Expanded East forest grove where the snowy hen wanders
+      [13, -4, 1.1], [17, 1, 1.25], [14, 6, 1.0], [19, -7, 1.3], [22, 4, 1.15],
+      [11, -10, 1.05], [18, 9, 1.2], [24, -2, 1.35], [27, 8, 1.25], [26, -11, 1.2],
+      [30, 2, 1.3], [16, -15, 1.15],
+      // North & West & South scenery trees across expanded clearing
+      [-20, -14, 1.2], [-24, 2, 1.1], [-18, 15, 1.3], [-6, 22, 1.15],
+      [8, 25, 1.2], [-2, -24, 1.25], [12, -22, 1.1], [-28, -8, 1.3],
+      [-32, 12, 1.25], [4, 34, 1.3], [-16, -32, 1.2], [28, 22, 1.25]
+    ];
+    treeCoords.forEach(([x, z, s]) => createPineTree(x, z, s));
+
+    // Glowing snow lanterns along the expanded path between Cabin, Campfire & Forest
+    const lanternPostMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.4 });
+    const lanternGlowMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+    const lanternSpots = [
+      [-4.5, 0.5],
+      [6.5, 4.5],
+      [11.5, 2.5],
+      [-5.5, 12.5]
+    ];
+    lanternSpots.forEach(([lx, lz]) => {
+      const ly = getTerrainHeight(lx, lz);
+      const post = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.5, 6), lanternPostMat);
+      pole.position.y = 0.75;
+      const bulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), lanternGlowMat);
+      bulb.position.y = 1.62;
+      post.add(pole, bulb);
+      post.position.set(lx, ly, lz);
+      scene.add(post);
+    });
+
+    // -----------------------------------------------------------------------
+    // CAMPFIRE IN THE CLEARING
+    // -----------------------------------------------------------------------
+    const campfirePos = new THREE.Vector3(0, getTerrainHeight(0, 6), 6);
+    const campfireGroup = new THREE.Group();
+    campfireGroup.position.copy(campfirePos);
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 });
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), stoneMat);
+      stone.position.set(Math.cos(a) * 1.15, 0.16, Math.sin(a) * 1.15);
+      stone.castShadow = true;
+      campfireGroup.add(stone);
+    }
+
+    const logMat = new THREE.MeshStandardMaterial({ color: 0x3f1d0b, roughness: 0.9 });
+    for (let i = 0; i < 3; i++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.3, 6), logMat);
+      log.position.y = 0.25;
+      log.rotation.z = Math.PI / 2;
+      log.rotation.y = (i * Math.PI) / 3;
+      campfireGroup.add(log);
+    }
+
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xff9e2c });
+    const innerFlameMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const flameOuter = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.15, 8), flameMat);
+    flameOuter.position.y = 0.75;
+    const flameInner = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.75, 8), innerFlameMat);
+    flameInner.position.y = 0.62;
+    campfireGroup.add(flameOuter, flameInner);
+
+    const fireLight = new THREE.PointLight(0xff8c24, 2.6, 20);
+    fireLight.position.set(0, 1.3, 0);
+    campfireGroup.add(fireLight);
+    scene.add(campfireGroup);
+
+    // -----------------------------------------------------------------------
+    // COZY WOODEN CABIN WITH FULL ROOF, SKYLIGHT, DOOR & FEAST TABLE
+    // -----------------------------------------------------------------------
+    const cabinPos = new THREE.Vector3(-9, getTerrainHeight(-9, -6), -6);
+    const cabinGroup = new THREE.Group();
+    cabinGroup.position.copy(cabinPos);
+
+    const woodWallMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82 });
+    const woodTrimMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x5c2d16, roughness: 0.85 });
+    const roofWoodMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 });
+    const roofSnowMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.35,
+      roughness: 0.1,
+      metalness: 0.1
+    });
+
+    const W = 7.4;
+    const D = 7.4;
+    const H = 3.3;
+
+    // Cabin wooden floor
+    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(W, 0.25, D), floorMat);
+    floorMesh.position.y = 0.12;
+    floorMesh.receiveShadow = true;
+    cabinGroup.add(floorMesh);
+
+    // Back wall (-Z)
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.3), woodWallMat);
+    backWall.position.set(0, H / 2, -D / 2 + 0.15);
+    backWall.castShadow = true;
+    backWall.receiveShadow = true;
+    cabinGroup.add(backWall);
+
+    // Left wall (-X)
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, H, D), woodWallMat);
+    leftWall.position.set(-W / 2 + 0.15, H / 2, 0);
+    leftWall.castShadow = true;
+    leftWall.receiveShadow = true;
+    cabinGroup.add(leftWall);
+
+    // Right wall (+X) with window opening
+    const rightWallLow = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.0, D), woodWallMat);
+    rightWallLow.position.set(W / 2 - 0.15, 0.5, 0);
+    const rightWallHigh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.8, D), woodWallMat);
+    rightWallHigh.position.set(W / 2 - 0.15, H - 0.4, 0);
+    const rightPillarBack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.5, 2.3), woodWallMat);
+    rightPillarBack.position.set(W / 2 - 0.15, 1.75, -2.55);
+    const rightPillarFront = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.5, 2.3), woodWallMat);
+    rightPillarFront.position.set(W / 2 - 0.15, 1.75, 2.55);
+    const rightGlass = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.45, 2.8), glassMat);
+    rightGlass.position.set(W / 2 - 0.15, 1.75, 0);
+    cabinGroup.add(rightWallLow, rightWallHigh, rightPillarBack, rightPillarFront, rightGlass);
+
+    // Front wall (+Z) with centered doorway (width 1.6, height 2.3)
+    const doorW = 1.6;
+    const doorH = 2.3;
+    const sideW = (W - doorW) / 2;
+    const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(sideW, H, 0.3), woodWallMat);
+    frontLeft.position.set(-W / 2 + sideW / 2, H / 2, D / 2 - 0.15);
+    frontLeft.castShadow = true;
+    const frontRight = new THREE.Mesh(new THREE.BoxGeometry(sideW, H, 0.3), woodWallMat);
+    frontRight.position.set(W / 2 - sideW / 2, H / 2, D / 2 - 0.15);
+    frontRight.castShadow = true;
+    const frontTop = new THREE.Mesh(new THREE.BoxGeometry(doorW, H - doorH, 0.3), woodWallMat);
+    frontTop.position.set(0, doorH + (H - doorH) / 2, D / 2 - 0.15);
+    frontTop.castShadow = true;
+    cabinGroup.add(frontLeft, frontRight, frontTop);
+
+    // Hinged Front Door
+    const doorPivot = new THREE.Group();
+    doorPivot.position.set(-doorW / 2 + 0.06, 0.25, D / 2 - 0.12);
+    const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(doorW - 0.12, doorH - 0.25, 0.14), woodTrimMat);
+    doorMesh.position.set((doorW - 0.12) / 2, (doorH - 0.25) / 2, 0);
+    doorMesh.castShadow = true;
+    const knob = new THREE.Mesh(
+      new THREE.SphereGeometry(0.08, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 })
+    );
+    knob.position.set(doorW - 0.32, 1.05, 0.1);
+    doorPivot.add(doorMesh, knob);
+    cabinGroup.add(doorPivot);
+
+    // FULL PITCHED ROOF + SNOW CAP + PANORAMIC SKYLIGHT
+    // Gable triangles on front (+Z) and back (-Z)
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(-W / 2 - 0.2, 0);
+    gableShape.lineTo(W / 2 + 0.2, 0);
+    gableShape.lineTo(0, 2.2);
+    gableShape.closePath();
+    const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.28, bevelEnabled: false });
+
+    const backGable = new THREE.Mesh(gableGeo, woodWallMat);
+    backGable.position.set(0, H, -D / 2);
+    backGable.castShadow = true;
+
+    const frontGable = new THREE.Mesh(gableGeo, woodWallMat);
+    frontGable.position.set(0, H, D / 2 - 0.28);
+    frontGable.castShadow = true;
+    cabinGroup.add(backGable, frontGable);
+
+    // Left and right roof slopes + snow roofs + skylight panel
+    const slopeLen = Math.hypot(W / 2 + 0.45, 2.2);
+    const slopeAngle = Math.atan2(2.2, W / 2 + 0.45);
+
+    const leftRoofWood = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.22, D + 0.5), roofWoodMat);
+    leftRoofWood.position.set(-(W + 0.45) / 4, H + 1.12, 0);
+    leftRoofWood.rotation.z = slopeAngle;
+    leftRoofWood.castShadow = true;
+
+    const leftRoofSnow = new THREE.Mesh(new THREE.BoxGeometry(slopeLen * 0.68, 0.16, D + 0.52), roofSnowMat);
+    leftRoofSnow.position.set(-(W + 0.45) / 3.2, H + 1.32, 0);
+    leftRoofSnow.rotation.z = slopeAngle;
+
+    // Skylight glass on the upper half of the roof so you can see Aurora & Fireworks from inside!
+    const leftSkylight = new THREE.Mesh(new THREE.BoxGeometry(slopeLen * 0.3, 0.08, 3.2), glassMat);
+    leftSkylight.position.set(-(W + 0.45) / 7.5, H + 1.82, 0);
+    leftSkylight.rotation.z = slopeAngle;
+
+    const rightRoofWood = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.22, D + 0.5), roofWoodMat);
+    rightRoofWood.position.set((W + 0.45) / 4, H + 1.12, 0);
+    rightRoofWood.rotation.z = -slopeAngle;
+    rightRoofWood.castShadow = true;
+
+    const rightRoofSnow = new THREE.Mesh(new THREE.BoxGeometry(slopeLen * 0.68, 0.16, D + 0.52), roofSnowMat);
+    rightRoofSnow.position.set((W + 0.45) / 3.2, H + 1.32, 0);
+    rightRoofSnow.rotation.z = -slopeAngle;
+
+    const rightSkylight = new THREE.Mesh(new THREE.BoxGeometry(slopeLen * 0.3, 0.08, 3.2), glassMat);
+    rightSkylight.position.set((W + 0.45) / 7.5, H + 1.82, 0);
+    rightSkylight.rotation.z = -slopeAngle;
+
+    cabinGroup.add(leftRoofWood, leftRoofSnow, leftSkylight, rightRoofWood, rightRoofSnow, rightSkylight);
+
+    // Warm Cabin Interior Light & Cozy Cushions + Feast Table
+    const cabinLight = new THREE.PointLight(0xffb74d, 2.2, 13);
+    cabinLight.position.set(0, 2.5, 0);
+    cabinGroup.add(cabinLight);
+
+    const rug = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.7, 1.7, 0.05, 24),
+      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.9 })
+    );
+    rug.position.set(0, 0.27, 0.4);
+    cabinGroup.add(rug);
+
+    // Two cozy cushions to curl up on
+    const cushionMat1 = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.85 });
+    const cushionMat2 = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.85 });
+    const cushion1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.26, 0.95), cushionMat1);
+    cushion1.position.set(-1.1, 0.4, 0.5);
+    const cushion2 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.26, 0.95), cushionMat2);
+    cushion2.position.set(1.1, 0.4, 0.5);
+    cabinGroup.add(cushion1, cushion2);
+
+    // Feast table inside cabin (roasted hen appears here when cooked!)
+    const feastTable = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.65, 0.95), woodTrimMat);
+    feastTable.position.set(0, 0.57, -1.6);
+    feastTable.castShadow = true;
+    cabinGroup.add(feastTable);
+
+    const roastedHenMesh = new THREE.Group();
+    const turkeyBody = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.6 })
+    );
+    turkeyBody.scale.set(1.25, 0.85, 1.0);
+    const leg1 = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.05, 0.28, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 })
+    );
+    leg1.position.set(0.35, 0.05, 0.12);
+    leg1.rotation.z = -0.6;
+    const leg2 = leg1.clone();
+    leg2.position.set(0.35, 0.05, -0.12);
+    roastedHenMesh.add(turkeyBody, leg1, leg2);
+    roastedHenMesh.position.set(0, 1.05, -1.6);
+    roastedHenMesh.visible = false;
+    cabinGroup.add(roastedHenMesh);
+
+    scene.add(cabinGroup);
+
+    // Door state
+    let doorOpen = false;
+    const doorWorldPos = new THREE.Vector3(cabinPos.x, cabinPos.y + 0.5, cabinPos.z + D / 2);
+
+    // -----------------------------------------------------------------------
+    // MINI QUEST: CATCH A SNOWY HEN IN THE FOREST -> COOK -> EAT TOGETHER
+    // -----------------------------------------------------------------------
+    // Quest states: "catch" | "cook" | "eat" | "done"
+    let questState = "catch";
+    let completedFeastsCount = 0;
+
+    const henGroup = new THREE.Group();
+    const henBody = new THREE.Mesh(
+      new THREE.SphereGeometry(0.34, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.75 })
+    );
+    henBody.scale.set(1.15, 0.95, 0.9);
+    henBody.position.y = 0.36;
+    henBody.castShadow = true;
+
+    const henHead = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.75 })
+    );
+    henHead.position.set(0.3, 0.62, 0);
+
+    const henBeak = new THREE.Mesh(
+      new THREE.ConeGeometry(0.06, 0.16, 6),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.6 })
+    );
+    henBeak.rotation.z = -Math.PI / 2;
+    henBeak.position.set(0.48, 0.6, 0);
+
+    const henComb = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.11, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.6 })
+    );
+    henComb.position.set(0.3, 0.82, 0);
+
+    henGroup.add(henBody, henHead, henBeak, henComb);
+    let henPos = new THREE.Vector3(15.5, getTerrainHeight(15.5, 1.5), 1.5);
+    henGroup.position.copy(henPos);
+    scene.add(henGroup);
+
+    function resetHenQuestCycle() {
+      questState = "catch";
+      roastedHenMesh.visible = false;
+      const spotAngle = Math.random() * Math.PI * 0.7 - Math.PI * 0.35;
+      const hx = 15 + Math.cos(spotAngle) * 5.5;
+      const hz = 1 + Math.sin(spotAngle) * 6.5;
+      henPos.set(hx, getTerrainHeight(hx, hz), hz);
+      henGroup.position.copy(henPos);
+      henGroup.visible = true;
+      updateQuestUI();
+    }
+
+    function updateQuestUI() {
+      const badge = completedFeastsCount > 0 ? ` [Feasts: ${completedFeastsCount}]` : "";
+      if (questState === "catch") {
+        questTextEl.textContent = `🍗 Quest (1/3)${badge}: Catch the snowy hen in the east forest!`;
+      } else if (questState === "cook") {
+        questTextEl.textContent = `🔥 Quest (2/3)${badge}: Bring the hen to the campfire or cabin & cook!`;
+      } else if (questState === "eat") {
+        questTextEl.textContent = `🍽️ Quest (3/3)${badge}: Go inside the cabin & press G to eat together!`;
+      } else {
+        questTextEl.textContent = `✨ Feast #${completedFeastsCount} served! Press G to hunt another hen!`;
+      }
+    }
+    updateQuestUI();
+
+    // -----------------------------------------------------------------------
+    // STYLIZED 3D FOX AVATAR BUILDER (USED FOR PLAYER & FRIEND)
+    // -----------------------------------------------------------------------
+    function createFoxAvatar(coatHex = "#f97316", nameText = "SnowFox") {
+      const root = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      root.add(bodyPivot);
+
+      const coatMat = new THREE.MeshStandardMaterial({ color: coatHex, roughness: 0.78 });
+      const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff7ed, roughness: 0.82 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.5 });
+
+      // Torso
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 1.05), coatMat);
+      torso.position.set(0, 0.68, 0);
+      torso.castShadow = true;
+      bodyPivot.add(torso);
+
+      // Fluffy chest patch
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 0.25), creamMat);
+      chest.position.set(0, 0.66, 0.48);
+      bodyPivot.add(chest);
+
+      // Head
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.54, 0.62), coatMat);
+      head.position.set(0, 1.16, 0.45);
+      head.castShadow = true;
+      bodyPivot.add(head);
+
+      // Snout + nose
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.36), creamMat);
+      snout.position.set(0, 1.08, 0.85);
+      bodyPivot.add(snout);
+
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.09), darkMat);
+      nose.position.set(0, 1.15, 1.04);
+      bodyPivot.add(nose);
+
+      // Eyes
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.06), darkMat);
+      eyeL.position.set(0.18, 1.22, 0.77);
+      const eyeR = eyeL.clone();
+      eyeR.position.set(-0.18, 1.22, 0.77);
+      bodyPivot.add(eyeL, eyeR);
+
+      // Pointed Fox Ears with dark tips
+      const earGeo = new THREE.ConeGeometry(0.16, 0.42, 4);
+      const earL = new THREE.Mesh(earGeo, coatMat);
+      earL.position.set(0.2, 1.56, 0.42);
+      earL.rotation.x = 0.15;
+      const earR = earL.clone();
+      earR.position.set(-0.2, 1.56, 0.42);
+      bodyPivot.add(earL, earR);
+
+      // Big Fluffy Fox Tail with white tip
+      const tailGroup = new THREE.Group();
+      tailGroup.position.set(0, 0.76, -0.52);
+      const tailMain = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 8), coatMat);
+      tailMain.rotation.x = -Math.PI * 0.38;
+      tailMain.position.set(0, 0.18, -0.35);
+      tailMain.castShadow = true;
+      const tailTip = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.36, 8), creamMat);
+      tailTip.rotation.x = -Math.PI * 0.38;
+      tailTip.position.set(0, 0.42, -0.72);
+      tailGroup.add(tailMain, tailTip);
+      bodyPivot.add(tailGroup);
+
+      // 4 Legs
+      const legGeo = new THREE.BoxGeometry(0.18, 0.44, 0.18);
+      const legFL = new THREE.Mesh(legGeo, darkMat);
+      legFL.position.set(0.21, 0.22, 0.36);
+      const legFR = legFL.clone();
+      legFR.position.set(-0.21, 0.22, 0.36);
+      const legBL = legFL.clone();
+      legBL.position.set(0.21, 0.22, -0.36);
+      const legBR = legFL.clone();
+      legBR.position.set(-0.21, 0.22, -0.36);
+      bodyPivot.add(legFL, legFR, legBL, legBR);
+
+      // Floating Name Tag
+      const tagCanvas = document.createElement("canvas");
+      tagCanvas.width = 256;
+      tagCanvas.height = 64;
+      const ctx = tagCanvas.getContext("2d");
+      ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+      ctx.roundRect(12, 10, 232, 44, 20);
+      ctx.fill();
+      ctx.font = "bold 24px Fredoka, sans-serif";
+      ctx.fillStyle = "#ecfdf5";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(nameText || "SnowFox", 128, 33);
+
+      const tagSprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(tagCanvas), transparent: true })
+      );
+      tagSprite.scale.set(1.7, 0.42, 1);
+      tagSprite.position.set(0, 1.98, 0.35);
+      root.add(tagSprite);
+
+      return {
+        root,
+        bodyPivot,
+        tailGroup,
+        legs: [legFL, legFR, legBL, legBR]
+      };
+    }
+
+    // Local Player State
+    let foxName = "SnowFox";
+    let foxCoat = "#f97316";
+    let playerAvatar = createFoxAvatar(foxCoat, foxName);
+    playerAvatar.root.position.set(2, getTerrainHeight(2, 9), 9);
+    scene.add(playerAvatar.root);
+
+    // Remote Friend Avatar
+    let friendAvatar = null;
+    let friendTargetPos = null;
+    let friendTargetYaw = 0;
+
+    function syncFriendAvatar(data) {
+      if (!data || !data.active) return;
+      if (!friendAvatar) {
+        friendAvatar = createFoxAvatar(data.coat || "#38bdf8", data.name || "FriendFox");
+        friendAvatar.root.position.set(data.x || -1.5, getTerrainHeight(data.x || -1.5, data.z || 9), data.z || 9);
+        scene.add(friendAvatar.root);
+        showToast(`🦊 ${data.name || "Your friend"} joined the snowy clearing!`);
+      }
+      friendTargetPos = new THREE.Vector3(data.x, getTerrainHeight(data.x, data.z), data.z);
+      friendTargetYaw = data.yaw || 0;
+    }
+
+    // Camera & Perspective State (Start in FPP so user can look up at Aurora & Fireworks, toggleable to TPP)
+    let isFPP = true;
+    let yaw = 0; // 0 faces -Z (toward Aurora, Cabin & Fireworks)
+    let pitch = 0.25; // slightly tilted up toward the sky
+    let isCurledUp = false;
+
+    // -----------------------------------------------------------------------
+    // FIREWORKS SHOW OVER THE FROZEN VALLEY
+    // -----------------------------------------------------------------------
+    const fireworks = [];
+    const fireworkColors = [0x34d399, 0xf472b6, 0x38bdf8, 0xfbbf24, 0xc084fc, 0xfb7185];
+
+    function launchFirework(customPos = null) {
+      const origin = customPos
+        ? customPos.clone()
+        : new THREE.Vector3((Math.random() - 0.5) * 48, 1.4, -38 - Math.random() * 20);
+      const peakY = 23 + Math.random() * 15;
+      const color = fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
+      const secondaryColor = fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
+
+      const rocket = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfffbeb })
+      );
+      rocket.position.copy(origin);
+      scene.add(rocket);
+
+      // Rising spark trail points
+      const trailCount = 18;
+      const trailPositions = new Float32Array(trailCount * 3);
+      for (let i = 0; i < trailCount; i++) {
+        trailPositions[i * 3] = origin.x;
+        trailPositions[i * 3 + 1] = origin.y;
+        trailPositions[i * 3 + 2] = origin.z;
+      }
+      const trailGeo = new THREE.BufferGeometry();
+      trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPositions, 3));
+      const trailMat = new THREE.PointsMaterial({
+        color,
+        size: 0.65,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const trailPoints = new THREE.Points(trailGeo, trailMat);
+      scene.add(trailPoints);
+
+      fireworks.push({
+        phase: "rocket",
+        rocket,
+        trailPoints,
+        trailHistory: Array.from({ length: trailCount }, () => origin.clone()),
+        peakY,
+        color,
+        secondaryColor,
+        sparks: null,
+        innerSparks: null,
+        age: 0
+      });
+      playFireworkLaunch();
+    }
+
+    function explodeFirework(fw) {
+      scene.remove(fw.rocket);
+      if (fw.trailPoints) {
+        scene.remove(fw.trailPoints);
+        fw.trailPoints.geometry.dispose();
+        fw.trailPoints.material.dispose();
+        fw.trailPoints = null;
+      }
+
+      const outerCount = 88;
+      const positions = new Float32Array(outerCount * 3);
+      const velocities = [];
+      const basePos = fw.rocket.position.clone();
+
+      for (let i = 0; i < outerCount; i++) {
+        positions[i * 3] = basePos.x;
+        positions[i * 3 + 1] = basePos.y;
+        positions[i * 3 + 2] = basePos.z;
+
+        // Spherical + willow/peony layered distribution
+        const u = Math.random();
+        const v = Math.random();
+        const theta = u * 2.0 * Math.PI;
+        const phi = Math.acos(2.0 * v - 1.0);
+        const speed = 6.2 + Math.random() * 8.2;
+        velocities.push(
+          new THREE.Vector3(
+            speed * Math.sin(phi) * Math.cos(theta),
+            speed * Math.cos(phi) + 1.2,
+            speed * Math.sin(phi) * Math.sin(theta)
+          )
+        );
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.PointsMaterial({
+        color: fw.color,
+        size: 0.92,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const points = new THREE.Points(geo, mat);
+      scene.add(points);
+
+      // Inner shimmering core burst
+      const innerCount = 36;
+      const innerPos = new Float32Array(innerCount * 3);
+      const innerVel = [];
+      for (let i = 0; i < innerCount; i++) {
+        innerPos[i * 3] = basePos.x;
+        innerPos[i * 3 + 1] = basePos.y;
+        innerPos[i * 3 + 2] = basePos.z;
+
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const speed = 2.6 + Math.random() * 4.0;
+        innerVel.push(
+          new THREE.Vector3(
+            speed * Math.sin(phi) * Math.cos(theta),
+            speed * Math.cos(phi),
+            speed * Math.sin(phi) * Math.sin(theta)
+          )
+        );
+      }
+      const innerGeo = new THREE.BufferGeometry();
+      innerGeo.setAttribute("position", new THREE.BufferAttribute(innerPos, 3));
+      const innerMat = new THREE.PointsMaterial({
+        color: fw.secondaryColor,
+        size: 0.68,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const innerPoints = new THREE.Points(innerGeo, innerMat);
+      scene.add(innerPoints);
+
+      fw.phase = "burst";
+      fw.sparks = points;
+      fw.velocities = velocities;
+      fw.innerSparks = innerPoints;
+      fw.innerVelocities = innerVel;
+      fw.age = 0;
+      playFireworkBoom();
+    }
+
+    // Periodic automatic fireworks show in front of the players
+    let autoFireworkTimer = 1.5;
+
+    // -----------------------------------------------------------------------
+    // CONTROLS: WINDOWS KEYBOARD + MOUSE LOOK & MOBILE JOYSTICK + TOUCH LOOK
+    // -----------------------------------------------------------------------
+    const keys = {};
+    let joystickActive = false;
+    let joystickVector = { x: 0, y: 0 }; // x: -1 left .. +1 right, y: -1 forward .. +1 back
+
+    function applyJoystickVisibility() {
+      const showStick = joystickZone.dataset.manual === "true" || isMobileDevice();
+      joystickZone.style.display = showStick ? "block" : "none";
+    }
+
+    document.getElementById("btn-joystick-toggle").addEventListener("click", () => {
+      const current = joystickZone.style.display === "block";
+      joystickZone.dataset.manual = (!current).toString();
+      joystickZone.style.display = !current ? "block" : "none";
+      showToast(!current ? "🕹️ Virtual joystick shown" : "⌨️ Virtual joystick hidden");
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement === chatInput || document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "SELECT") {
+        if (e.key === "Escape") document.activeElement.blur();
+        return;
+      }
+      keys[e.code] = true;
+
+      if (e.code === "KeyV") togglePerspective();
+      if (e.code === "KeyE") handleDoorInteraction();
+      if (e.code === "KeyG") handleQuestAction();
+      if (e.code === "KeyC") toggleCurlUp();
+      if (e.code === "KeyF" || e.code === "Space") launchFirework();
+      if (e.code === "KeyT") {
+        e.preventDefault();
+        chatInput.focus();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      keys[e.code] = false;
+    });
+
+    // Mouse drag look (works cleanly without requiring pointer lock)
+    let isDraggingLook = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    let lookTouchId = null;
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      isDraggingLook = true;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isDraggingLook) return;
+      const dx = e.clientX - lastPointerX;
+      const dy = e.clientY - lastPointerY;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+
+      yaw -= dx * 0.0045;
+      // Positive pitch looks UP toward the Aurora & Fireworks; clamped safely
+      pitch = Math.max(-0.75, Math.min(1.35, pitch - dy * 0.0045));
+    });
+
+    window.addEventListener("mouseup", () => {
+      isDraggingLook = false;
+    });
+
+    // Mobile Touch Look (anywhere outside joystick & UI)
+    canvas.addEventListener("touchstart", (e) => {
+      for (const t of e.changedTouches) {
+        if (lookTouchId === null) {
+          lookTouchId = t.identifier;
+          lastPointerX = t.clientX;
+          lastPointerY = t.clientY;
+        }
+      }
+    }, { passive: true });
+
+    canvas.addEventListener("touchmove", (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) {
+          const dx = t.clientX - lastPointerX;
+          const dy = t.clientY - lastPointerY;
+          lastPointerX = t.clientX;
+          lastPointerY = t.clientY;
+          yaw -= dx * 0.0055;
+          pitch = Math.max(-0.75, Math.min(1.35, pitch - dy * 0.0055));
+        }
+      }
+    }, { passive: true });
+
+    canvas.addEventListener("touchend", (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) lookTouchId = null;
+      }
+    }, { passive: true });
+
+    // Virtual Joystick Touch Handlers
+    let joyTouchId = null;
+    const maxJoyRadius = 38;
+
+    function resetJoystick() {
+      joyTouchId = null;
+      joystickActive = false;
+      joystickVector.x = 0;
+      joystickVector.y = 0;
+      joystickKnob.style.transform = "translate(0px, 0px)";
+    }
+
+    joystickZone.addEventListener("touchstart", (e) => {
+      e.stopPropagation();
+      const t = e.changedTouches[0];
+      joyTouchId = t.identifier;
+      joystickActive = true;
+    }, { passive: false });
+
+    joystickZone.addEventListener("touchmove", (e) => {
+      e.stopPropagation();
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          const rect = joystickZone.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          let dx = t.clientX - cx;
+          let dy = t.clientY - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxJoyRadius) {
+            dx = (dx / dist) * maxJoyRadius;
+            dy = (dy / dist) * maxJoyRadius;
+          }
+          joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+          joystickVector.x = dx / maxJoyRadius;
+          joystickVector.y = dy / maxJoyRadius;
+        }
+      }
+    }, { passive: false });
+
+    joystickZone.addEventListener("touchend", (e) => {
+      e.stopPropagation();
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) resetJoystick();
+      }
+    }, { passive: false });
+
+    // -----------------------------------------------------------------------
+    // GAMEPLAY ACTIONS: VIEW TOGGLE, DOOR, QUEST, CURL UP, FIREWORK
+    // -----------------------------------------------------------------------
+    function togglePerspective() {
+      isFPP = !isFPP;
+      document.getElementById("btn-view-toggle").textContent = isFPP ? "👁️ View: FPP" : "🦊 View: TPP";
+      showToast(isFPP ? "First-Person View (Look up at the Aurora!)" : "Third-Person View (See your cozy fox!)");
+      playChime(isFPP ? 580 : 440, 0.14);
+    }
+
+    function handleDoorInteraction() {
+      const dist = playerAvatar.root.position.distanceTo(doorWorldPos);
+      if (dist > 4.2) {
+        showToast("Walk closer to the cabin front door to open or close it!");
+        return;
+      }
+      doorOpen = !doorOpen;
+      playChime(doorOpen ? 620 : 390, 0.16, "triangle");
+      showToast(doorOpen ? "🚪 Cabin door opened — step inside!" : "🚪 Cabin door closed — nice and snug!");
+      publishMultiplayerState();
+    }
+
+    function toggleCurlUp() {
+      isCurledUp = !isCurledUp;
+      playerAvatar.bodyPivot.scale.y = isCurledUp ? 0.58 : 1.0;
+      playerAvatar.bodyPivot.position.y = isCurledUp ? -0.22 : 0.0;
+      showToast(isCurledUp ? "🧣 Curled up cozy!" : "🦊 Back on your paws!");
+      playChime(isCurledUp ? 410 : 530, 0.15);
+    }
+
+    function handleQuestAction() {
+      try {
+        const pPos = playerAvatar.root.position;
+        const distHen = Math.hypot(pPos.x - henPos.x, pPos.z - henPos.z);
+        const distFire = Math.hypot(pPos.x - campfirePos.x, pPos.z - campfirePos.z);
+        const distCabin = Math.hypot(pPos.x - cabinPos.x, pPos.z - cabinPos.z);
+
+        if (questState === "catch") {
+          if (distHen <= 4.2) {
+            questState = "cook";
+            henGroup.visible = false;
+            updateQuestUI();
+            playChime(660, 0.22);
+            showToast("🐔 You caught the snowy hen! Now bring it to the campfire or cabin to cook!");
+            publishMultiplayerState();
+          } else {
+            showToast("Walk over to the snowy hen in the east pines and press G!");
+          }
+        } else if (questState === "cook") {
+          if (distFire <= 5.5 || distCabin <= 5.5) {
+            questState = "eat";
+            roastedHenMesh.visible = true;
+            updateQuestUI();
+            playChime(740, 0.25);
+            showToast("🍖 Delicious roast hen ready on the cabin table! Head inside & press G to eat!");
+            publishMultiplayerState();
+          } else {
+            showToast("Bring the hen closer to the campfire or the cabin!");
+          }
+        } else if (questState === "eat") {
+          if (distCabin <= 5.2) {
+            questState = "done";
+            completedFeastsCount += 1;
+            updateQuestUI();
+            playChime(880, 0.35);
+            showToast(`🎉 Feast #${completedFeastsCount} enjoyed together! Press G anytime to hunt another hen!`);
+            for (let i = 0; i < 4; i++) {
+              setTimeout(() => launchFirework(new THREE.Vector3((i - 1.5) * 9, 2, -38)), i * 280);
+            }
+            publishMultiplayerState();
+          } else {
+            showToast("Step inside the cabin near the feast table and press G to eat together!");
+          }
+        } else {
+          resetHenQuestCycle();
+          showToast("🐔 A fresh snowy hen appeared in the east forest — catch it again!");
+          publishMultiplayerState();
+        }
+      } catch (err) {
+        showToast("Quest action ready — try again!");
+      }
+    }
+
+    document.getElementById("btn-view-toggle").addEventListener("click", togglePerspective);
+    document.getElementById("btn-interact").addEventListener("click", () => {
+      const distDoor = playerAvatar.root.position.distanceTo(doorWorldPos);
+      if (distDoor <= 4.2) {
+        handleDoorInteraction();
+      } else {
+        handleQuestAction();
+      }
+    });
+    document.getElementById("btn-curl").addEventListener("click", toggleCurlUp);
+    document.getElementById("btn-firework").addEventListener("click", () => launchFirework());
+    document.getElementById("btn-sound-toggle").addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById("btn-sound-toggle").textContent = soundEnabled ? "🔊 Sound" : "🔇 Muted";
+    });
+
+    // -----------------------------------------------------------------------
+    // IN-GAME COZY TEXT CHAT
+    // -----------------------------------------------------------------------
+    let currentRoomCode = null;
+    let isSoloMode = true;
+    const playerId = "fox_" + Math.random().toString(36).slice(2, 8);
+    let chatUnsub = null;
+    let roomUnsub = null;
+    let broadcastChannel = null;
+
+    function appendChatMessage(sender, text, isSelf = false) {
+      const div = document.createElement("div");
+      div.className = "break-words leading-snug";
+      const nameSpan = document.createElement("span");
+      nameSpan.className = isSelf ? "font-bold text-emerald-300" : "font-bold text-sky-300";
+      nameSpan.textContent = `${sender}: `;
+      const msgSpan = document.createElement("span");
+      msgSpan.className = "text-slate-100";
+      msgSpan.textContent = text;
+      div.appendChild(nameSpan);
+      div.appendChild(msgSpan);
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    document.getElementById("btn-toggle-chat").addEventListener("click", () => {
+      const hidden = chatBody.classList.toggle("hidden");
+      document.getElementById("btn-toggle-chat").textContent = hidden ? "Show" : "Hide";
+    });
+
+    chatForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      chatInput.value = "";
+
+      appendChatMessage(foxName, text, true);
+      playChime(600, 0.09);
+
+      if (broadcastChannel) {
+        broadcastChannel.postMessage({ type: "chat", sender: foxName, text, senderId: playerId });
+      }
+
+      if (firestoreReady && db && currentRoomCode && !isSoloMode) {
+        try {
+          await addDoc(collection(db, "rooms", currentRoomCode, "messages"), {
+            sender: foxName,
+            senderId: playerId,
+            text,
+            createdAt: serverTimestamp()
+          });
+        } catch (_) {}
+      }
+    });
+
+    // -----------------------------------------------------------------------
+    // ROOM & MULTIPLAYER SYNC
+    // -----------------------------------------------------------------------
+    let lastSyncTime = 0;
+
+    function publishMultiplayerState() {
+      if (!currentRoomCode) return;
+      const payload = {
+        type: "state",
+        senderId: playerId,
+        active: true,
+        name: foxName,
+        coat: foxCoat,
+        x: Number(playerAvatar.root.position.x.toFixed(2)),
+        z: Number(playerAvatar.root.position.z.toFixed(2)),
+        yaw: Number(yaw.toFixed(3)),
+        doorOpen,
+        questState
+      };
+
+      if (broadcastChannel) {
+        broadcastChannel.postMessage(payload);
+      }
+
+      if (firestoreReady && db && !isSoloMode) {
+        setDoc(doc(db, "rooms", currentRoomCode, "players", playerId), {
+          ...payload,
+          updatedAt: Date.now()
+        }, { merge: true }).catch(() => {});
+      }
+    }
+
+    function applyRemoteRoomState(data) {
+      if (!data || data.senderId === playerId) return;
+      syncFriendAvatar(data);
+
+      if (typeof data.doorOpen === "boolean" && data.doorOpen !== doorOpen) {
+        doorOpen = data.doorOpen;
+      }
+
+      const order = ["catch", "cook", "eat", "done"];
+      if (data.questState && order.indexOf(data.questState) !== -1) {
+        if (typeof data.completedFeastsCount === "number" && data.completedFeastsCount > completedFeastsCount) {
+          completedFeastsCount = data.completedFeastsCount;
+        }
+        questState = data.questState;
+        henGroup.visible = questState === "catch";
+        roastedHenMesh.visible = questState === "eat" || questState === "done";
+        updateQuestUI();
+      }
+    }
+
+    async function enterRoom(code, solo = false) {
+      foxName = (document.getElementById("fox-name-input").value || "SnowFox").trim().slice(0, 16);
+      foxCoat = document.getElementById("fox-coat-select").value || "#f97316";
+      currentRoomCode = code;
+      isSoloMode = solo;
+
+      // Rebuild local player avatar with chosen name & coat
+      const prevPos = playerAvatar.root.position.clone();
+      scene.remove(playerAvatar.root);
+      playerAvatar = createFoxAvatar(foxCoat, foxName);
+      playerAvatar.root.position.copy(prevPos);
+      scene.add(playerAvatar.root);
+
+      lobbyOverlay.classList.add("hidden");
+      topHud.classList.remove("hidden");
+      actionBar.classList.remove("hidden");
+      chatPanel.classList.remove("hidden");
+      roomBadge.textContent = solo ? "SOLO" : `ROOM: ${code}`;
+
+      applyJoystickVisibility();
+
+      if (broadcastChannel) broadcastChannel.close();
+      if ("BroadcastChannel" in window) {
+        broadcastChannel = new BroadcastChannel(`snowfox_aurora_${code}`);
+        broadcastChannel.onmessage = (ev) => {
+          const msg = ev.data;
+          if (!msg) return;
+          if (msg.type === "chat" && msg.senderId !== playerId) {
+            appendChatMessage(msg.sender, msg.text, false);
+            playChime(540, 0.1);
+          } else if (msg.type === "state") {
+            applyRemoteRoomState(msg);
+          }
+        };
+      }
+
+      if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+      if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+
+      if (firestoreReady && db && !solo) {
+        try {
+          const roomRef = doc(db, "rooms", code);
+          const snap = await getDoc(roomRef);
+          if (!snap.exists()) {
+            await setDoc(roomRef, { createdAt: Date.now(), host: playerId });
+          }
+
+          const playersCol = collection(db, "rooms", code, "players");
+          roomUnsub = onSnapshot(playersCol, (snapshot) => {
+            snapshot.docChanges().forEach((change) => {
+              if (change.type === "added" || change.type === "modified") {
+                applyRemoteRoomState(change.doc.data());
+              }
+            });
+          }, () => {});
+
+          const msgQuery = query(collection(db, "rooms", code, "messages"), orderBy("createdAt", "asc"), limit(40));
+          chatUnsub = onSnapshot(msgQuery, (snapshot) => {
+            snapshot.docChanges().forEach((change) => {
+              if (change.type === "added") {
+                const m = change.doc.data();
+                if (m.senderId && m.senderId !== playerId) {
+                  appendChatMessage(m.sender || "Friend", m.text || "", false);
+                }
+              }
+            });
+          }, () => {});
+        } catch (_) {}
+      }
+
+      publishMultiplayerState();
+      showToast(solo ? "🦊 Exploring the snowy meadow & cabin!" : `✨ Joined room ${code} — share code to play together!`);
+      launchFirework();
+    }
+
+    document.getElementById("btn-create-room").addEventListener("click", () => {
+      const code = generateRoomCode();
+      enterRoom(code, false);
+    });
+
+    document.getElementById("btn-join-room").addEventListener("click", () => {
+      const raw = document.getElementById("join-code-input").value.trim().toUpperCase();
+      if (!raw) {
+        lobbyStatus.textContent = "Please type a room code or tap Enter Snow World Right Now.";
+        return;
+      }
+      lobbyStatus.textContent = "";
+      enterRoom(raw, false);
+    });
+
+    document.getElementById("btn-quick-play").addEventListener("click", () => {
+      enterRoom(generateRoomCode(), true);
+    });
+
+    document.getElementById("btn-copy-code").addEventListener("click", () => {
+      if (!currentRoomCode) return;
+      const temp = document.createElement("input");
+      temp.value = currentRoomCode;
+      document.body.appendChild(temp);
+      temp.select();
+      try {
+        document.execCommand("copy");
+        showToast(`📋 Copied room code: ${currentRoomCode}`);
+      } catch (_) {
+        showToast(`Room Code: ${currentRoomCode}`);
+      }
+      document.body.removeChild(temp);
+    });
+
+    document.getElementById("btn-leave-room").addEventListener("click", () => {
+      lobbyOverlay.classList.remove("hidden");
+      topHud.classList.add("hidden");
+      actionBar.classList.add("hidden");
+      chatPanel.classList.add("hidden");
+      joystickZone.style.display = "none";
+    });
+
+    // -----------------------------------------------------------------------
+    // COLLISION & MOVEMENT HELPERS (FIXED A = LEFT, D = RIGHT)
+    // -----------------------------------------------------------------------
+    function isInsideCabinBounds(x, z) {
+      return Math.abs(x - cabinPos.x) < W / 2 - 0.5 && Math.abs(z - cabinPos.z) < D / 2 - 0.5;
+    }
+
+    function collidesWithSolidGeometry(nextX, nextZ) {
+      // Keep within expanded snowy meadow boundary
+      if (Math.hypot(nextX, nextZ) > 68) return true;
+
+      // Tree trunk collisions
+      for (const t of treeObstacles) {
+        if (Math.hypot(nextX - t.x, nextZ - t.z) < t.radius + 0.35) return true;
+      }
+
+      // Cabin wall collisions (allowing passage through open doorway on +Z wall)
+      const localX = nextX - cabinPos.x;
+      const localZ = nextZ - cabinPos.z;
+      const halfW = W / 2;
+      const halfD = D / 2;
+      const pad = 0.45;
+
+      // Back wall (-Z)
+      if (Math.abs(localX) < halfW + pad && Math.abs(localZ - (-halfD + 0.15)) < 0.35 + pad) return true;
+      // Left wall (-X)
+      if (Math.abs(localX - (-halfW + 0.15)) < 0.35 + pad && Math.abs(localZ) < halfD + pad) return true;
+      // Right wall (+X)
+      if (Math.abs(localX - (halfW - 0.15)) < 0.35 + pad && Math.abs(localZ) < halfD + pad) return true;
+
+      // Front wall (+Z): allow walking through doorway when doorOpen is true and inside door width
+      const frontWallZ = halfD - 0.15;
+      if (Math.abs(localZ - frontWallZ) < 0.35 + pad && Math.abs(localX) < halfW + pad) {
+        const inDoorway = Math.abs(localX) < doorW / 2 - 0.25;
+        if (!doorOpen || !inDoorway) {
+          return true;
+        }
+      }
+
+      return false;
+    }
+
+    // -----------------------------------------------------------------------
+    // MAIN ANIMATION & GAME LOOP
+    // -----------------------------------------------------------------------
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      elapsed += dt;
+
+      // Animate Aurora Borealis & Stars
+      auroraUniforms.uTime.value = elapsed;
+      stars.rotation.y = elapsed * 0.008;
+
+      // Animate Campfire Flicker
+      const flicker = 1 + Math.sin(elapsed * 14) * 0.12 + Math.cos(elapsed * 23) * 0.08;
+      flameOuter.scale.set(flicker, 0.9 + Math.sin(elapsed * 18) * 0.18, flicker);
+      flameInner.scale.set(flicker * 0.9, 0.95 + Math.cos(elapsed * 21) * 0.15, flicker);
+      fireLight.intensity = 2.4 * flicker;
+
+      // Animate Hinged Cabin Door
+      const targetDoorAngle = doorOpen ? -Math.PI * 0.58 : 0;
+      doorPivot.rotation.y += (targetDoorAngle - doorPivot.rotation.y) * Math.min(1, dt * 8);
+
+      // Animate Wandering Snowy Hen in East Forest (while un-caught)
+      if (questState === "catch" && henGroup.visible) {
+        const radius = 3.2;
+        const angle = elapsed * 0.75;
+        const hx = 15.5 + Math.cos(angle) * radius;
+        const hz = 1.5 + Math.sin(angle) * radius;
+        henPos.set(hx, getTerrainHeight(hx, hz), hz);
+        henGroup.position.copy(henPos);
+        henGroup.rotation.y = -angle;
+      }
+
+      // Compute Horizontal Movement Input (Windows + Mobile Joystick)
+      let moveForward = 0; // +1 forward, -1 backward
+      let moveRight = 0;   // +1 right (D / Right Arrow), -1 left (A / Left Arrow)
+
+      if (keys["KeyW"] || keys["ArrowUp"]) moveForward += 1;
+      if (keys["KeyS"] || keys["ArrowDown"]) moveForward -= 1;
+      if (keys["KeyD"] || keys["ArrowRight"]) moveRight += 1;
+      if (keys["KeyA"] || keys["ArrowLeft"]) moveRight -= 1;
+
+      if (joystickActive) {
+        moveRight += joystickVector.x;
+        moveForward -= joystickVector.y;
+      }
+
+      const len = Math.hypot(moveForward, moveRight);
+      if (len > 1) {
+        moveForward /= len;
+        moveRight /= len;
+      }
+
+      // Forward direction on XZ plane from yaw (yaw = 0 looks along -Z)
+      const forwardX = -Math.sin(yaw);
+      const forwardZ = -Math.cos(yaw);
+      // Right-hand perpendicular vector on XZ plane: (+cos(yaw), -sin(yaw))
+      // Verify: at yaw=0, forward=(0,-1), right=(+1,0) -> D moves +X (right), A moves -X (left)
+      const rightX = Math.cos(yaw);
+      const rightZ = -Math.sin(yaw);
+
+      const speed = 6.2;
+      const vx = (forwardX * moveForward + rightX * moveRight) * speed;
+      const vz = (forwardZ * moveForward + rightZ * moveRight) * speed;
+
+      const curX = playerAvatar.root.position.x;
+      const curZ = playerAvatar.root.position.z;
+      const nextX = curX + vx * dt;
+      const nextZ = curZ + vz * dt;
+
+      if (!collidesWithSolidGeometry(nextX, curZ)) {
+        playerAvatar.root.position.x = nextX;
+      }
+      if (!collidesWithSolidGeometry(playerAvatar.root.position.x, nextZ)) {
+        playerAvatar.root.position.z = nextZ;
+      }
+
+      // Stand on cabin floor if inside cabin, otherwise follow snow terrain height
+      const insideCabin = isInsideCabinBounds(playerAvatar.root.position.x, playerAvatar.root.position.z);
+      const targetY = insideCabin
+        ? cabinPos.y + 0.25
+        : getTerrainHeight(playerAvatar.root.position.x, playerAvatar.root.position.z);
+      playerAvatar.root.position.y += (targetY - playerAvatar.root.position.y) * Math.min(1, dt * 14);
+
+      // Orient & animate fox legs/tail when walking
+      const isMoving = len > 0.08;
+      if (isMoving) {
+        if (isCurledUp) toggleCurlUp();
+        const moveYaw = Math.atan2(vx, vz);
+        playerAvatar.root.rotation.y = moveYaw;
+
+        const stride = Math.sin(elapsed * 12) * 0.45;
+        playerAvatar.legs[0].rotation.x = stride;
+        playerAvatar.legs[1].rotation.x = -stride;
+        playerAvatar.legs[2].rotation.x = -stride;
+        playerAvatar.legs[3].rotation.x = stride;
+        playerAvatar.tailGroup.rotation.z = Math.sin(elapsed * 8) * 0.25;
+      } else {
+        playerAvatar.legs.forEach((leg) => { leg.rotation.x *= 0.8; });
+        playerAvatar.tailGroup.rotation.z = Math.sin(elapsed * 3.5) * 0.14;
+      }
+
+      // Smoothly update friend avatar if present
+      if (friendAvatar && friendTargetPos) {
+        friendAvatar.root.position.lerp(friendTargetPos, Math.min(1, dt * 8));
+        friendAvatar.root.rotation.y = friendTargetYaw;
+        friendAvatar.tailGroup.rotation.z = Math.sin(elapsed * 4 + 1.2) * 0.18;
+      }
+
+      // Update Camera: First-Person (FPP) or Third-Person (TPP)
+      const lookDir = new THREE.Vector3(
+        -Math.sin(yaw) * Math.cos(pitch),
+        Math.sin(pitch),
+        -Math.cos(yaw) * Math.cos(pitch)
+      ).normalize();
+
+      if (isFPP) {
+        const eyePos = new THREE.Vector3(
+          playerAvatar.root.position.x,
+          playerAvatar.root.position.y + (isCurledUp ? 0.72 : 1.22),
+          playerAvatar.root.position.z
+        );
+        camera.position.copy(eyePos);
+        camera.lookAt(eyePos.clone().add(lookDir));
+        playerAvatar.root.visible = false;
+      } else {
+        playerAvatar.root.visible = true;
+        const pivot = new THREE.Vector3(
+          playerAvatar.root.position.x,
+          playerAvatar.root.position.y + 1.35,
+          playerAvatar.root.position.z
+        );
+        const camDist = 4.6;
+        const desiredCamPos = pivot.clone().addScaledVector(lookDir, -camDist);
+        desiredCamPos.y = Math.max(getTerrainHeight(desiredCamPos.x, desiredCamPos.z) + 0.5, desiredCamPos.y);
+        camera.position.lerp(desiredCamPos, Math.min(1, dt * 12));
+        camera.lookAt(pivot);
+      }
+
+      // Periodic Fireworks Show
+      autoFireworkTimer -= dt;
+      if (autoFireworkTimer <= 0) {
+        autoFireworkTimer = 3.2 + Math.random() * 2.4;
+        launchFirework();
+      }
+
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        const fw = fireworks[i];
+        fw.age += dt;
+        if (fw.phase === "rocket") {
+          fw.rocket.position.y += 19 * dt;
+          fw.rocket.position.x += Math.sin(elapsed * 8 + i) * 0.6 * dt;
+
+          if (fw.trailPoints && fw.trailHistory) {
+            fw.trailHistory.unshift(fw.rocket.position.clone());
+            fw.trailHistory.pop();
+            const tAttr = fw.trailPoints.geometry.attributes.position;
+            for (let k = 0; k < fw.trailHistory.length; k++) {
+              const p = fw.trailHistory[k];
+              tAttr.setXYZ(k, p.x, p.y, p.z);
+            }
+            tAttr.needsUpdate = true;
+          }
+
+          if (fw.rocket.position.y >= fw.peakY) {
+            explodeFirework(fw);
+          }
+        } else if (fw.phase === "burst") {
+          const posAttr = fw.sparks.geometry.attributes.position;
+          const drag = Math.max(0.92, 1 - dt * 1.15);
+          for (let j = 0; j < fw.velocities.length; j++) {
+            const v = fw.velocities[j];
+            v.x *= drag;
+            v.z *= drag;
+            v.y = v.y * drag - 4.4 * dt; // gravity + air drag
+            posAttr.setXYZ(
+              j,
+              posAttr.getX(j) + v.x * dt,
+              posAttr.getY(j) + v.y * dt,
+              posAttr.getZ(j) + v.z * dt
+            );
+          }
+          posAttr.needsUpdate = true;
+          // Subtle spark twinkle
+          const twinkle = 0.75 + 0.25 * Math.sin(elapsed * 32 + i);
+          fw.sparks.material.opacity = Math.max(0, (1 - fw.age / 1.95) * twinkle);
+
+          if (fw.innerSparks && fw.innerVelocities) {
+            const iAttr = fw.innerSparks.geometry.attributes.position;
+            for (let k = 0; k < fw.innerVelocities.length; k++) {
+              const iv = fw.innerVelocities[k];
+              iv.y -= 2.4 * dt;
+              iAttr.setXYZ(
+                k,
+                iAttr.getX(k) + iv.x * dt,
+                iAttr.getY(k) + iv.y * dt,
+                iAttr.getZ(k) + iv.z * dt
+              );
+            }
+            iAttr.needsUpdate = true;
+            fw.innerSparks.material.opacity = Math.max(0, 1 - fw.age / 1.45);
+          }
+
+          if (fw.age >= 1.95) {
+            scene.remove(fw.sparks);
+            fw.sparks.geometry.dispose();
+            fw.sparks.material.dispose();
+            if (fw.innerSparks) {
+              scene.remove(fw.innerSparks);
+              fw.innerSparks.geometry.dispose();
+              fw.innerSparks.material.dispose();
+            }
+            fireworks.splice(i, 1);
+          }
+        }
+      }
+
+      // Sync multiplayer transform ~12 times/sec
+      if (now - lastSyncTime > 85) {
+        lastSyncTime = now;
+        publishMultiplayerState();
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      applyJoystickVisibility();
+    });
+
+    // Start animation loop immediately so the snowy 3D scene & aurora render right away
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
