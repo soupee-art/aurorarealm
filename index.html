@@ -2123,12 +2123,19 @@ const firebaseConfig = {
         : getTerrainHeight(playerAvatar.root.position.x, playerAvatar.root.position.z);
       playerAvatar.root.position.y += (targetY - playerAvatar.root.position.y) * Math.min(1, dt * 14);
 
-      // Orient & animate fox legs/tail when walking
+      // The fox model's face points along local +Z. While moving, face the
+      // movement direction; while standing still, face the camera's look direction.
+      // This keeps the remote player's fox facing whoever they are looking at.
       const isMoving = len > 0.08;
+      const targetBodyYaw = isMoving ? Math.atan2(vx, vz) : yaw + Math.PI;
+      const bodyAngleDelta = Math.atan2(
+        Math.sin(targetBodyYaw - playerAvatar.root.rotation.y),
+        Math.cos(targetBodyYaw - playerAvatar.root.rotation.y)
+      );
+      playerAvatar.root.rotation.y += bodyAngleDelta * Math.min(1, dt * 12);
+
       if (isMoving) {
         if (isCurledUp) toggleCurlUp();
-        const moveYaw = Math.atan2(vx, vz);
-        playerAvatar.root.rotation.y = moveYaw;
 
         const stride = Math.sin(elapsed * 12) * 0.45;
         playerAvatar.legs[0].rotation.x = stride;
