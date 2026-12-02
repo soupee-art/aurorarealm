@@ -1113,6 +1113,35 @@ const firebaseConfig = {
     henGroup.position.copy(henPos);
     scene.add(henGroup);
 
+    // Glowing landmarks make the new forest quest easy to follow.
+    function createQuestBeacon(x, z, color) {
+      const group = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.15, 0.09, 8, 28),
+        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.4, roughness: 0.35 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.18;
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 12, 10),
+        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.8 })
+      );
+      orb.position.y = 1.35;
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.035, 0.07, 1.0, 8),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45 })
+      );
+      stem.position.y = 0.78;
+      group.add(ring, orb, stem);
+      group.position.set(x, getTerrainHeight(x, z), z);
+      scene.add(group);
+      return group;
+    }
+    const trackBeacon = createQuestBeacon(25, -17, 0x60a5fa);
+    const berryBeacon = createQuestBeacon(12, -27, 0xc084fc);
+    trackBeacon.visible = false;
+    berryBeacon.visible = false;
+
     function resetHenQuestCycle() {
       questState = "catch";
       roastedHenMesh.visible = false;
@@ -1136,12 +1165,14 @@ const firebaseConfig = {
       } else if (questState === "done") {
         questTextEl.textContent = `✨ Feast #${completedFeastsCount} served! Press G for a new forest quest!`;
       } else if (questState === "tracks") {
-        questTextEl.textContent = "🐾 Forest quest (1/3): Follow the bear tracks in the north-east forest!";
+        questTextEl.textContent = "🐾 Forest quest (1/3): Follow the blue beacon to the bear tracks!";
       } else if (questState === "berries") {
-        questTextEl.textContent = "🫐 Forest quest (2/3): Gather winter berries near the blue pines!";
+        questTextEl.textContent = "🫐 Forest quest (2/3): Follow the purple beacon to the winter berries!";
       } else if (questState === "return") {
         questTextEl.textContent = "🏡 Forest quest (3/3): Bring the berries back to the cabin!";
       }
+      trackBeacon.visible = questState === "tracks";
+      berryBeacon.visible = questState === "berries";
     }
     updateQuestUI();
 
@@ -2129,6 +2160,12 @@ const firebaseConfig = {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
       elapsed += dt;
+
+      // Animate the active forest quest beacon.
+      trackBeacon.rotation.y = elapsed * 0.45;
+      berryBeacon.rotation.y = -elapsed * 0.4;
+      trackBeacon.position.y = getTerrainHeight(25, -17) + 0.08 + Math.sin(elapsed * 2.2) * 0.12;
+      berryBeacon.position.y = getTerrainHeight(12, -27) + 0.08 + Math.sin(elapsed * 2.5) * 0.12;
 
       // Animate Aurora Borealis & Stars
       auroraUniforms.uTime.value = elapsed;
