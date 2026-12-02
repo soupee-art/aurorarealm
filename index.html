@@ -1198,9 +1198,9 @@ const firebaseConfig = {
       if (!fromRemote) syncBearHit();
       playChime(360, 0.12, "triangle");
       if (bearHealth <= 0) {
-        bearDefeated = true; bearGroup.visible = false; bearRespawnTimer = 12;
+        bearDefeated = true; bearGroup.visible = false; bearRespawnTimer = 999999;
         bearStatusEl.classList.add("hidden");
-        showToast("🐻 Bear wandered away! It will return after 12 seconds.");
+        showToast("🐻 The bear has been defeated! A reward chest is waiting nearby.");
         playChime(760, 0.35);
       } else {
         showToast("❄️ Snowball hit! Bear health: " + bearHealth + "/100");
@@ -1378,30 +1378,23 @@ const firebaseConfig = {
     playerAvatar.root.position.set(2, getTerrainHeight(2, 9), 9);
     scene.add(playerAvatar.root);
 
-    // ENCHANTED FOREST: two tiny fox companions that follow the local player.
-    const companionFoxes = [
-      { avatar: createFoxAvatar("#fbbf24", "Ember"), offset: new THREE.Vector3(-1.8, 0, 1.8), phase: 0 },
-      { avatar: createFoxAvatar("#c4b5fd", "Luna"), offset: new THREE.Vector3(1.8, 0, 2.5), phase: Math.PI }
-    ];
-    companionFoxes.forEach((pet) => { pet.avatar.root.scale.setScalar(0.58); pet.avatar.root.position.copy(playerAvatar.root.position).add(pet.offset); scene.add(pet.avatar.root); });
-
-    // Five glowing treasure chests are scattered through the forest.
-    const treasureChests = [];
-    let treasuresCollected = 0;
-    const treasureCounterEl = document.getElementById("treasure-counter");
+        // Single reward chest beside the bear den. It unlocks after the bear encounter.
+    let foodCount = 0;
+    let rewardChestOpened = false;
+    let chestHintTimer = 0;
+    const foodCounterEl = document.getElementById("treasure-counter");
+    if (foodCounterEl) foodCounterEl.textContent = "🍗 FOOD: 0";
     const chestWoodMat = new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.72 });
     const chestGoldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.62, roughness: 0.3 });
     const chestGlowMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.72 });
-    function createTreasureChest(x, z, index) {
-      const chest = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 0.62), chestWoodMat); base.position.y = 0.34; base.castShadow = true; chest.add(base);
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.2, 0.66), chestWoodMat); lid.position.y = 0.7; chest.add(lid);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.68), chestGoldMat); band.position.set(0, 0.48, 0); chest.add(band);
-      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.08), chestGoldMat); lock.position.set(0, 0.48, 0.36); chest.add(lock);
-      const glow = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), chestGlowMat); glow.position.y = 1.18; chest.add(glow);
-      chest.position.set(x, getTerrainHeight(x, z), z); chest.userData = { collected: false, index: index, glow: glow }; scene.add(chest); treasureChests.push(chest);
-    }
-    [[15,-22],[31,-15],[34,7],[8,-31],[-22,-20]].forEach(([x,z],i) => createTreasureChest(x,z,i));
+    const rewardChest = new THREE.Group();
+    const chestBase = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.58, 0.76), chestWoodMat); chestBase.position.y = 0.36; chestBase.castShadow = true; rewardChest.add(chestBase);
+    const chestLidPivot = new THREE.Group(); chestLidPivot.position.set(0, 0.66, -0.34); rewardChest.add(chestLidPivot);
+    const chestLid = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 0.78), chestWoodMat); chestLid.position.set(0, 0.1, 0.34); chestLid.castShadow = true; chestLidPivot.add(chestLid);
+    const chestBand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 0.8), chestGoldMat); chestBand.position.set(0, 0.43, 0); rewardChest.add(chestBand);
+    const chestLock = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.09), chestGoldMat); chestLock.position.set(0, 0.53, 0.41); rewardChest.add(chestLock);
+    const chestGlow = new THREE.Mesh(new THREE.OctahedronGeometry(0.23, 0), chestGlowMat); chestGlow.position.y = 1.35; rewardChest.add(chestGlow);
+    rewardChest.position.set(27, getTerrainHeight(27, -8), -8); scene.add(rewardChest);
 
     // Bioluminescent mushrooms mark a magical trail through the eastern grove.
     const mushroomStemMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
@@ -2289,40 +2282,23 @@ const firebaseConfig = {
         const yawNow = playerAvatar.root.rotation.y;
         const ox = pet.offset.x * Math.cos(yawNow) + pet.offset.z * Math.sin(yawNow);
         const oz = -pet.offset.x * Math.sin(yawNow) + pet.offset.z * Math.cos(yawNow);
-        const tx = playerAvatar.root.position.x + ox;
-        const tz = playerAvatar.root.position.z + oz;
-        const target = new THREE.Vector3(tx, getTerrainHeight(tx, tz), tz);
-        pet.avatar.root.position.lerp(target, Math.min(1, dt * 3.2));
-        const dx = playerAvatar.root.position.x - pet.avatar.root.position.x;
-        const dz = playerAvatar.root.position.z - pet.avatar.root.position.z;
-        if (Math.hypot(dx,dz) > 0.2) pet.avatar.root.rotation.y = Math.atan2(dx,dz);
-        pet.avatar.root.position.y += Math.sin(elapsed * 3.2 + pet.phase) * 0.025;
-        pet.avatar.tailGroup.rotation.z = Math.sin(elapsed * 4 + pet.phase) * 0.22;
-      });
-
-      // Collect nearby treasure; each chest can only be collected once.
-      treasureChests.forEach((chest) => {
-        if (chest.userData.collected) return;
-        chest.userData.glow.rotation.y = elapsed * 1.8;
-        chest.userData.glow.position.y = 1.18 + Math.sin(elapsed * 2.6 + chest.userData.index) * 0.12;
-        const distance = Math.hypot(playerAvatar.root.position.x - chest.position.x, playerAvatar.root.position.z - chest.position.z);
-        if (distance < 2.1) {
-          chest.userData.collected = true; chest.visible = false; treasuresCollected++;
-          if (treasureCounterEl) treasureCounterEl.textContent = "💎 TREASURES: " + treasuresCollected + "/5";
-          showToast(treasuresCollected === 5 ? "🏆 All forest treasures found! Amazing exploring!" : "✨ Treasure found! Keep exploring the enchanted forest!");
-          playChime(720 + treasuresCollected * 55, 0.28, "sine");
+        const tx = playerAvatar.root.positio      // The reward chest stays locked until the bear has been defeated.
+      chestGlow.rotation.y = elapsed * 1.7;
+      chestGlow.position.y = 1.35 + Math.sin(elapsed * 2.4) * 0.1;
+      chestHintTimer = Math.max(0, chestHintTimer - dt);
+      if (!rewardChestOpened) {
+        const chestDistance = Math.hypot(playerAvatar.root.position.x - rewardChest.position.x, playerAvatar.root.position.z - rewardChest.position.z);
+        if (chestDistance < 2.6 && !bearDefeated && chestHintTimer <= 0) { showToast("🔒 The reward chest is locked. Defeat the forest bear first!"); chestHintTimer = 3; }
+        if (chestDistance < 2.6 && bearDefeated) {
+          rewardChestOpened = true; chestLidPivot.rotation.x = -1.65; chestGlow.visible = false;
+          foodCount += 1; playerHealth = Math.min(100, playerHealth + 35); updateHealthUI();
+          if (foodCounterEl) foodCounterEl.textContent = "🍗 FOOD: " + foodCount;
+          showToast("🎉 Chest opened! You found a warm meal! +35 health"); playChime(820, 0.42, "sine");
+          bearRespawnTimer = 12;
         }
-      });
+      }
 
-      // Animate the active forest quest beacon.
-      trackBeacon.rotation.y = elapsed * 0.45;
-      berryBeacon.rotation.y = -elapsed * 0.4;
-      trackBeacon.position.y = getTerrainHeight(25, -17) + 0.08 + Math.sin(elapsed * 2.2) * 0.12;
-      berryBeacon.position.y = getTerrainHeight(12, -27) + 0.08 + Math.sin(elapsed * 2.5) * 0.12;
-
-      // Animate Aurora Borealis & Stars
-      auroraUniforms.uTime.value = elapsed;
-      stars.rotation.y = elapsed * 0.008;
+      // Animate the active forest quest beacon.      stars.rotation.y = elapsed * 0.008;
 
       // Animate Campfire Flicker
       const flicker = 1 + Math.sin(elapsed * 14) * 0.12 + Math.cos(elapsed * 23) * 0.08;
@@ -2418,32 +2394,11 @@ const firebaseConfig = {
       let moveRight = 0;   // +1 right (D / Right Arrow), -1 left (A / Left Arrow)
 
       if (keys["KeyW"] || keys["ArrowUp"]) moveForward += 1;
-      if (keys["KeyS"] || keys["ArrowDown"]) moveForward -= 1;
-      if (keys["KeyD"] || keys["ArrowRight"]) moveRight += 1;
-      if (keys["KeyA"] || keys["ArrowLeft"]) moveRight -= 1;
+      if (keys["KeyS"] || keys["ArrowDown"])      // Exploring the forest no longer drains health. Only the bear encounter can hurt the player.
+      healthSyncTimer += dt;
+      if (healthSyncTimer >= 0.25) { healthSyncTimer = 0; updateHealthUI(); }
 
-      if (joystickActive) {
-        moveRight += joystickVector.x;
-        moveForward -= joystickVector.y;
-      }
-
-      const len = Math.hypot(moveForward, moveRight);
-      if (len > 1) {
-        moveForward /= len;
-        moveRight /= len;
-      }
-
-      // Forward direction on XZ plane from yaw (yaw = 0 looks along -Z)
-      const forwardX = -Math.sin(yaw);
-      const forwardZ = -Math.cos(yaw);
-      // Right-hand perpendicular vector on XZ plane: (+cos(yaw), -sin(yaw))
-      // Verify: at yaw=0, forward=(0,-1), right=(+1,0) -> D moves +X (right), A moves -X (left)
-      const rightX = Math.cos(yaw);
-      const rightZ = -Math.sin(yaw);
-
-      const speed = 6.2;
-      const vx = (forwardX * moveForward + rightX * moveRight) * speed;
-      const vz = (forwardZ * moveForward + rightZ * moveRight) * speed;
+      // Compute Horizontal Movement Input
 
       const curX = playerAvatar.root.position.x;
       const curZ = playerAvatar.root.position.z;
