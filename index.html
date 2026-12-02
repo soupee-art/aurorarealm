@@ -1258,13 +1258,33 @@ const firebaseConfig = {
     const fireworks = [];
     const fireworkColors = [0x34d399, 0xf472b6, 0x38bdf8, 0xfbbf24, 0xc084fc, 0xfb7185];
 
-    function launchFirework(customPos = null) {
+    function launchFirework(customPos = null, syncToRoom = false, colorChoices = null) {
       const origin = customPos
         ? customPos.clone()
         : new THREE.Vector3((Math.random() - 0.5) * 48, 1.4, -38 - Math.random() * 20);
       const peakY = 23 + Math.random() * 15;
-      const color = fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
-      const secondaryColor = fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
+      const color = colorChoices?.color ?? fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
+      const secondaryColor = colorChoices?.secondaryColor ?? fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
+
+      // Send manually launched fireworks to the other player using the existing
+      // room chat collection, so no extra Firestore rules or collections are needed.
+      if (syncToRoom && currentRoomCode && !isSoloMode && playerId) {
+        const eventText = `__AURORA_FIREWORK__${origin.x},${origin.y},${origin.z},${color},${secondaryColor}`;
+        if (broadcastChannel) {
+          broadcastChannel.postMessage({ type: "firework", text: eventText, senderId: playerId });
+        }
+        if (firestoreReady && db) {
+          addDoc(collection(db, "rooms", currentRoomCode, "messages"), {
+            sender: foxName,
+            senderId: playerId,
+            text: eventText,
+            createdAt: serverTimestamp()
+          }).catch((err) => {
+            console.error("AuroraRealm firework sync failed:", err);
+            showToast("Your friend may not see this firework: " + (err.message || "sync error"));
+          });
+        }
+      }
 
       const rocket = new THREE.Mesh(
         new THREE.SphereGeometry(0.26, 10, 10),
@@ -1431,7 +1451,7 @@ const firebaseConfig = {
       if (e.code === "KeyE") handleDoorInteraction();
       if (e.code === "KeyG") handleQuestAction();
       if (e.code === "KeyC") toggleCurlUp();
-      if (e.code === "KeyF" || e.code === "Space") launchFirework();
+      if (e.code === "KeyF" || e.code === "Space") launchFirework(null, true);
       if (e.code === "KeyT") {
         e.preventDefault();
         chatInput.focus();
@@ -1616,7 +1636,7 @@ const firebaseConfig = {
             playChime(880, 0.35);
             showToast(`🎉 Feast #${completedFeastsCount} enjoyed together! Press G anytime to hunt another hen!`);
             for (let i = 0; i < 4; i++) {
-              setTimeout(() => launchFirework(new THREE.Vector3((i - 1.5) * 9, 2, -38)), i * 280);
+              setTimeout(() => launchFirework(new THREE.Vector3((i - 1.5) * 9, 2, -38), true), i * 280);
             }
             publishMultiplayerState();
           } else {
@@ -1642,7 +1662,7 @@ const firebaseConfig = {
       }
     });
     document.getElementById("btn-curl").addEventListener("click", toggleCurlUp);
-    document.getElementById("btn-firework").addEventListener("click", () => launchFirework());
+    document.getElementById("btn-firework").addEventListener("click", () => launchFirework(null, true));
     document.getElementById("btn-sound-toggle").addEventListener("click", () => {
       soundEnabled = !soundEnabled;
       document.getElementById("btn-sound-toggle").textContent = soundEnabled ? "🔊 Sound" : "🔇 Muted";
@@ -1657,6 +1677,14 @@ const firebaseConfig = {
     let chatUnsub = null;
     let roomUnsub = null;
     let broadcastChannel = null;
+
+    function playRemoteFirework(eventText) {
+      if (typeof eventText !== "string" || !eventText.startsWith("__AURORA_FIREWORK__")) return;
+      const values = eventText.slice("__AURORA_FIREWORK__".length).split(",").map(Number);
+      if (values.length !== 5 || values.some((value) => !Number.isFinite(value))) return;
+      const [x, y, z, color, secondaryColor] = values;
+      launchFirework(new THREE.Vector3(x, y, z), false, { color, secondaryColor });
+    }
 
     function appendChatMessage(sender, text, isSelf = false) {
       const div = document.createElement("div");
@@ -1821,9 +1849,12 @@ const firebaseConfig = {
           broadcastChannel.onmessage = (ev) => {
             const msg = ev.data;
             if (!msg) return;
-            if (msg.type === "chat" && msg.senderId !== playerId) {
+            if (msg.senderId === playerId) return;
+            if (msg.type === "chat") {
               appendChatMessage(msg.sender, msg.text, false);
               playChime(540, 0.1);
+            } else if (msg.type === "firework") {
+              playRemoteFirework(msg.text);
             } else if (msg.type === "state") {
               applyRemoteRoomState(msg);
             }
@@ -1858,7 +1889,11 @@ const firebaseConfig = {
               if (change.type === "added") {
                 const message = change.doc.data();
                 if (message.senderId && message.senderId !== playerId) {
-                  appendChatMessage(message.sender || "Friend", message.text || "", false);
+                  if (typeof message.text === "string" && message.text.startsWith("__AURORA_FIREWORK__")) {
+                    playRemoteFirework(message.text);
+                  } else {
+                    appendChatMessage(message.sender || "Friend", message.text || "", false);
+                  }
                 }
               }
             });
