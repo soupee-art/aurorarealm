@@ -283,6 +283,7 @@
   <!-- ===================================================================== -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import {
       getFirestore,
       doc,
@@ -294,7 +295,8 @@
       query,
       orderBy,
       limit,
-      serverTimestamp
+      serverTimestamp,
+      deleteDoc
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     // Optional public/demo Firebase config — multiplayer gracefully falls back to
@@ -311,13 +313,31 @@ const firebaseConfig = {
 };
 
     let db = null;
+    let auth = null;
+    let playerId = null;
     let firestoreReady = false;
+    let authReady = Promise.resolve(null);
+
     try {
       const app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
       db = getFirestore(app);
-      firestoreReady = true;
+      authReady = signInAnonymously(auth).then((credential) => {
+        playerId = credential.user.uid;
+        firestoreReady = true;
+        console.info("AuroraRealm authenticated:", playerId);
+        return playerId;
+      }).catch((err) => {
+        firestoreReady = false;
+        console.error("AuroraRealm anonymous sign-in failed:", err);
+        throw err;
+      });
+      authReady.catch(() => {});
     } catch (err) {
       firestoreReady = false;
+      authReady = Promise.reject(err);
+      authReady.catch(() => {});
+      console.error("AuroraRealm Firebase initialization failed:", err);
     }
 
     // -----------------------------------------------------------------------
@@ -1624,7 +1644,7 @@ const firebaseConfig = {
     // -----------------------------------------------------------------------
     let currentRoomCode = null;
     let isSoloMode = true;
-    const playerId = "fox_" + Math.random().toString(36).slice(2, 8);
+    // playerId is assigned from Firebase Anonymous Authentication above.
     let chatUnsub = null;
     let roomUnsub = null;
     let broadcastChannel = null;
@@ -1670,7 +1690,12 @@ const firebaseConfig = {
             text,
             createdAt: serverTimestamp()
           });
-        } catch (_) {}
+        } catch (err) {
+          console.error("AuroraRealm chat send failed:", err);
+          showToast("Chat could not send: " + (err.message || "connection error"));
+        }
+      } else if (!isSoloMode) {
+        showToast("Chat is unavailable until Firebase connects.");
       }
     });
 
@@ -1726,53 +1751,76 @@ const firebaseConfig = {
       }
     }
 
-    async function enterRoom(code, solo = false) {
-      foxName = (document.getElementById("fox-name-input").value || "SnowFox").trim().slice(0, 16);
-      foxCoat = document.getElementById("fox-coat-select").value || "#f97316";
-      currentRoomCode = code;
-      isSoloMode = solo;
+    async function enterRoom(code, solo = false, create = false) {
+      try {
+        if (!solo) {
+          lobbyStatus.textContent = "Connecting to AuroraRealm...";
+          if (!db || !auth) throw new Error("Firebase is not initialized.");
+          await authReady;
+          if (!playerId) throw new Error("Anonymous sign-in did not complete.");
 
-      // Rebuild local player avatar with chosen name & coat
-      const prevPos = playerAvatar.root.position.clone();
-      scene.remove(playerAvatar.root);
-      playerAvatar = createFoxAvatar(foxCoat, foxName);
-      playerAvatar.root.position.copy(prevPos);
-      scene.add(playerAvatar.root);
-
-      lobbyOverlay.classList.add("hidden");
-      topHud.classList.remove("hidden");
-      actionBar.classList.remove("hidden");
-      chatPanel.classList.remove("hidden");
-      roomBadge.textContent = solo ? "SOLO" : `ROOM: ${code}`;
-
-      applyJoystickVisibility();
-
-      if (broadcastChannel) broadcastChannel.close();
-      if ("BroadcastChannel" in window) {
-        broadcastChannel = new BroadcastChannel(`snowfox_aurora_${code}`);
-        broadcastChannel.onmessage = (ev) => {
-          const msg = ev.data;
-          if (!msg) return;
-          if (msg.type === "chat" && msg.senderId !== playerId) {
-            appendChatMessage(msg.sender, msg.text, false);
-            playChime(540, 0.1);
-          } else if (msg.type === "state") {
-            applyRemoteRoomState(msg);
+          if (!/^[A-Z0-9]{5}$/.test(code)) {
+            throw new Error("Room codes must be exactly 5 letters or numbers.");
           }
-        };
-      }
 
-      if (roomUnsub) { roomUnsub(); roomUnsub = null; }
-      if (chatUnsub) { chatUnsub(); chatUnsub = null; }
-
-      if (firestoreReady && db && !solo) {
-        try {
           const roomRef = doc(db, "rooms", code);
-          const snap = await getDoc(roomRef);
-          if (!snap.exists()) {
-            await setDoc(roomRef, { createdAt: Date.now(), host: playerId });
-          }
+          const roomSnap = await getDoc(roomRef);
 
+          if (create) {
+            if (roomSnap.exists()) {
+              throw new Error("That room code is already in use. Please create another.");
+            }
+            await setDoc(roomRef, {
+              createdAt: Date.now(),
+              host: playerId
+            });
+          } else if (!roomSnap.exists()) {
+            throw new Error("Room not found. Check the code with your friend.");
+          }
+        }
+
+        foxName = (document.getElementById("fox-name-input").value || "SnowFox").trim().slice(0, 16);
+        foxCoat = document.getElementById("fox-coat-select").value || "#f97316";
+        currentRoomCode = code;
+        isSoloMode = solo;
+
+        const prevPos = playerAvatar.root.position.clone();
+        scene.remove(playerAvatar.root);
+        playerAvatar = createFoxAvatar(foxCoat, foxName);
+        playerAvatar.root.position.copy(prevPos);
+        scene.add(playerAvatar.root);
+
+        lobbyOverlay.classList.add("hidden");
+        topHud.classList.remove("hidden");
+        actionBar.classList.remove("hidden");
+        chatPanel.classList.remove("hidden");
+        roomBadge.textContent = solo ? "SOLO" : `ROOM: ${code}`;
+        applyJoystickVisibility();
+
+        if (broadcastChannel) {
+          broadcastChannel.close();
+          broadcastChannel = null;
+        }
+        if ("BroadcastChannel" in window) {
+          broadcastChannel = new BroadcastChannel(`snowfox_aurora_${code}`);
+          broadcastChannel.onmessage = (ev) => {
+            const msg = ev.data;
+            if (!msg) return;
+            if (msg.type === "chat" && msg.senderId !== playerId) {
+              appendChatMessage(msg.sender, msg.text, false);
+              playChime(540, 0.1);
+            } else if (msg.type === "state") {
+              applyRemoteRoomState(msg);
+            }
+          };
+        }
+
+        if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+        if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+
+        chatMessages.innerHTML = "";
+
+        if (!solo) {
           const playersCol = collection(db, "rooms", code, "players");
           roomUnsub = onSnapshot(playersCol, (snapshot) => {
             snapshot.docChanges().forEach((change) => {
@@ -1780,44 +1828,83 @@ const firebaseConfig = {
                 applyRemoteRoomState(change.doc.data());
               }
             });
-          }, () => {});
+          }, (err) => {
+            console.error("AuroraRealm player sync failed:", err);
+            showToast("Player sync error: " + (err.message || "connection error"));
+          });
 
-          const msgQuery = query(collection(db, "rooms", code, "messages"), orderBy("createdAt", "asc"), limit(40));
+          const msgQuery = query(
+            collection(db, "rooms", code, "messages"),
+            orderBy("createdAt", "asc"),
+            limit(40)
+          );
           chatUnsub = onSnapshot(msgQuery, (snapshot) => {
             snapshot.docChanges().forEach((change) => {
               if (change.type === "added") {
-                const m = change.doc.data();
-                if (m.senderId && m.senderId !== playerId) {
-                  appendChatMessage(m.sender || "Friend", m.text || "", false);
+                const message = change.doc.data();
+                if (message.senderId && message.senderId !== playerId) {
+                  appendChatMessage(message.sender || "Friend", message.text || "", false);
                 }
               }
             });
-          }, () => {});
-        } catch (_) {}
-      }
+          }, (err) => {
+            console.error("AuroraRealm chat listener failed:", err);
+            showToast("Chat sync error: " + (err.message || "connection error"));
+          });
+        }
 
-      publishMultiplayerState();
-      showToast(solo ? "🦊 Exploring the snowy meadow & cabin!" : `✨ Joined room ${code} — share code to play together!`);
-      launchFirework();
+        lobbyStatus.textContent = "";
+        publishMultiplayerState();
+        showToast(solo
+          ? "🦊 Exploring the snowy meadow & cabin!"
+          : `✨ Joined room ${code} — invite your friend!`);
+        launchFirework();
+
+      } catch (err) {
+        console.error("AuroraRealm room entry failed:", err);
+        lobbyStatus.textContent = err.message || "Could not enter the room.";
+        showToast(err.message || "Could not enter the room.");
+      }
     }
 
-    document.getElementById("btn-create-room").addEventListener("click", () => {
-      const code = generateRoomCode();
-      enterRoom(code, false);
+    // CREATE ROOM: reserve a unique code, then create the room document.
+    document.getElementById("btn-create-room").addEventListener("click", async () => {
+      lobbyStatus.textContent = "Creating your cozy room...";
+      try {
+        await authReady;
+        if (!db || !playerId) throw new Error("Firebase authentication is not ready.");
+
+        let code = null;
+        for (let attempt = 0; attempt < 12; attempt++) {
+          const candidate = generateRoomCode();
+          const candidateRef = doc(db, "rooms", candidate);
+          const candidateSnap = await getDoc(candidateRef);
+          if (!candidateSnap.exists()) {
+            code = candidate;
+            break;
+          }
+        }
+        if (!code) throw new Error("Couldn't find an available room code. Try again.");
+        await enterRoom(code, false, true);
+      } catch (err) {
+        console.error("AuroraRealm room creation failed:", err);
+        lobbyStatus.textContent = err.message || "Room creation failed.";
+        showToast(err.message || "Room creation failed.");
+      }
     });
 
-    document.getElementById("btn-join-room").addEventListener("click", () => {
+    // JOIN ROOM: joining never creates a missing room.
+    document.getElementById("btn-join-room").addEventListener("click", async () => {
       const raw = document.getElementById("join-code-input").value.trim().toUpperCase();
       if (!raw) {
-        lobbyStatus.textContent = "Please type a room code or tap Enter Snow World Right Now.";
+        lobbyStatus.textContent = "Please enter your friend's 5-character room code.";
         return;
       }
-      lobbyStatus.textContent = "";
-      enterRoom(raw, false);
+      await enterRoom(raw, false, false);
     });
 
     document.getElementById("btn-quick-play").addEventListener("click", () => {
-      enterRoom(generateRoomCode(), true);
+      enterRoom(generateRoomCode(), true, false);
     });
 
     document.getElementById("btn-copy-code").addEventListener("click", () => {
@@ -1835,7 +1922,20 @@ const firebaseConfig = {
       document.body.removeChild(temp);
     });
 
-    document.getElementById("btn-leave-room").addEventListener("click", () => {
+    document.getElementById("btn-leave-room").addEventListener("click", async () => {
+      if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+      if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+      if (broadcastChannel) { broadcastChannel.close(); broadcastChannel = null; }
+
+      if (db && playerId && currentRoomCode && !isSoloMode) {
+        try {
+          await deleteDoc(doc(db, "rooms", currentRoomCode, "players", playerId));
+        } catch (err) {
+          console.warn("Could not remove player presence:", err);
+        }
+      }
+
+      currentRoomCode = null;
       lobbyOverlay.classList.remove("hidden");
       topHud.classList.add("hidden");
       actionBar.classList.add("hidden");
