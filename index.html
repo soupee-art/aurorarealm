@@ -126,6 +126,10 @@
       <div id="quest-text" class="mt-1.5 text-xs text-amber-200 font-medium leading-snug">
         🍗 Quest: Catch the snowy hen in the east pines!
       </div>
+      <div id="bear-status" class="hidden mt-2 rounded-xl bg-rose-950/45 border border-rose-300/20 px-2.5 py-2">
+        <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-rose-100"><span>🐻 Forest Bear</span><span id="bear-health-value">100/100</span></div>
+        <div class="mt-1 h-2 rounded-full bg-slate-950/70 overflow-hidden"><div id="bear-health-fill" class="h-full w-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-150"></div></div>
+      </div>
       <div class="mt-2 flex items-center gap-2">
         <span class="text-[11px] text-rose-200 font-bold">❤️ HEALTH</span>
         <div class="h-2.5 flex-1 max-w-40 rounded-full bg-slate-950/70 border border-white/15 overflow-hidden">
@@ -155,16 +159,11 @@
   <!-- ===================================================================== -->
   <!-- CONTEXTUAL ACTION PROMPT (DOOR / QUEST / CURL UP / FIREWORK)            -->
   <!-- ===================================================================== -->
-  <div id="action-bar" class="hidden fixed bottom-24 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 flex-wrap justify-center max-w-[95vw]">
-    <button id="btn-interact" class="game-btn px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/60 text-slate-950 text-xs sm:text-sm font-extrabold">
-      🚪 Door / Quest (E/G)
-    </button>
-    <button id="btn-curl" class="game-btn px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 border border-emerald-200/60 text-slate-950 text-xs sm:text-sm font-extrabold">
-      🧣 Curl Up (C)
-    </button>
-    <button id="btn-firework" class="game-btn px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-pink-500 to-purple-700 border border-pink-300/50 text-white text-xs sm:text-sm font-extrabold">
-      🎆 Firework (F)
-    </button>
+  <div id="action-bar" class="hidden fixed bottom-20 sm:bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 flex-wrap justify-center max-w-[96vw]">
+    <button id="btn-interact" class="game-btn px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-gradient-to-b from-amber-400 to-amber-600 border border-amber-200/60 text-slate-950 text-[10px] sm:text-xs font-extrabold">🚪 Door / Quest</button>
+    <button id="btn-curl" class="game-btn px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 border border-emerald-200/60 text-slate-950 text-[10px] sm:text-xs font-extrabold">🧣 Curl Up</button>
+    <button id="btn-bear-hit" class="game-btn px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-gradient-to-b from-sky-300 to-cyan-500 border border-sky-100/60 text-slate-950 text-[10px] sm:text-xs font-extrabold">❄️ Snowball (H)</button>
+    <button id="btn-firework" class="game-btn px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-gradient-to-b from-pink-500 to-purple-700 border border-pink-300/50 text-white text-[10px] sm:text-xs font-extrabold">🎆 Firework</button>
   </div>
 
   <!-- ===================================================================== -->
@@ -365,6 +364,9 @@ const firebaseConfig = {
     const questTextEl = document.getElementById("quest-text");
     const healthFillEl = document.getElementById("health-fill");
     const healthValueEl = document.getElementById("health-value");
+    const bearStatusEl = document.getElementById("bear-status");
+    const bearHealthFillEl = document.getElementById("bear-health-fill");
+    const bearHealthValueEl = document.getElementById("bear-health-value");
 
     const joystickZone = document.getElementById("joystick-zone");
     const joystickKnob = document.getElementById("joystick-knob");
@@ -1142,6 +1144,90 @@ const firebaseConfig = {
     trackBeacon.visible = false;
     berryBeacon.visible = false;
 
+    // Stylized fantasy bear roaming the eastern forest.
+    const bearHome = new THREE.Vector3(24, getTerrainHeight(24, -8), -8);
+    const bearGroup = new THREE.Group();
+    const bearBrown = new THREE.MeshStandardMaterial({ color: 0x795548, roughness: 0.95 });
+    const bearLight = new THREE.MeshStandardMaterial({ color: 0xd6b89b, roughness: 0.9 });
+    const bearDark = new THREE.MeshStandardMaterial({ color: 0x241711, roughness: 0.7 });
+    const bearBody = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), bearBrown);
+    bearBody.scale.set(0.9, 0.78, 1.18); bearBody.position.y = 1.05; bearBody.castShadow = true; bearGroup.add(bearBody);
+    const bearHead = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 14), bearBrown);
+    bearHead.position.set(0, 1.72, 0.78); bearHead.castShadow = true; bearGroup.add(bearHead);
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), bearBrown);
+      ear.position.set(side * 0.43, 2.18, 0.65); bearGroup.add(ear);
+      const innerEar = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), bearLight);
+      innerEar.position.set(side * 0.43, 2.19, 0.78); bearGroup.add(innerEar);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), bearDark);
+      eye.position.set(side * 0.25, 1.83, 1.29); bearGroup.add(eye);
+      const paw = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), bearBrown);
+      paw.position.set(side * 0.58, 0.38, 0.58); bearGroup.add(paw);
+      const rearPaw = new THREE.Mesh(new THREE.SphereGeometry(0.29, 10, 8), bearBrown);
+      rearPaw.position.set(side * 0.58, 0.38, -0.58); bearGroup.add(rearPaw);
+    }
+    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), bearLight);
+    muzzle.scale.set(1.15, 0.72, 0.8); muzzle.position.set(0, 1.57, 1.27); bearGroup.add(muzzle);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), bearDark);
+    nose.position.set(0, 1.62, 1.5); bearGroup.add(nose);
+    bearGroup.position.copy(bearHome); scene.add(bearGroup);
+
+    let bearHealth = 100;
+    let bearDefeated = false;
+    let bearRespawnTimer = 0;
+    let bearAttackTimer = 0;
+    const snowballs = [];
+    function updateBearHealthUI() {
+      const hp = Math.max(0, Math.min(100, Math.round(bearHealth)));
+      bearHealthFillEl.style.width = hp + "%";
+      bearHealthValueEl.textContent = hp + "/100";
+      bearStatusEl.classList.toggle("hidden", bearDefeated || hp >= 100);
+    }
+    function syncBearHit() {
+      if (!currentRoomCode || isSoloMode || !playerId || !firestoreReady || !db) return;
+      addDoc(collection(db, "rooms", currentRoomCode, "messages"), {
+        sender: foxName, senderId: playerId, text: "__AURORA_BEAR_HIT__10", createdAt: serverTimestamp()
+      }).catch((err) => console.warn("Bear hit sync failed:", err));
+    }
+    function damageBear(amount = 10, fromRemote = false) {
+      if (bearDefeated) return;
+      bearHealth = Math.max(0, bearHealth - amount);
+      bearStatusEl.classList.remove("hidden");
+      updateBearHealthUI();
+      bearGroup.rotation.z = -0.12;
+      setTimeout(() => { bearGroup.rotation.z = 0; }, 120);
+      if (!fromRemote) syncBearHit();
+      playChime(360, 0.12, "triangle");
+      if (bearHealth <= 0) {
+        bearDefeated = true; bearGroup.visible = false; bearRespawnTimer = 12;
+        bearStatusEl.classList.add("hidden");
+        showToast("🐻 Bear wandered away! It will return after 12 seconds.");
+        playChime(760, 0.35);
+      } else {
+        showToast("❄️ Snowball hit! Bear health: " + bearHealth + "/100");
+      }
+    }
+    let lastSnowballShot = -10;
+    function throwSnowball() {
+      if (elapsed - lastSnowballShot < 0.45) return;
+      lastSnowballShot = elapsed;
+      const p = playerAvatar.root.position;
+      const dist = Math.hypot(p.x - bearGroup.position.x, p.z - bearGroup.position.z);
+      if (bearDefeated || !bearGroup.visible || dist > 12) {
+        showToast("🐻 Get within 12 metres of the forest bear first!"); return;
+      }
+      const start = new THREE.Vector3(p.x, p.y + 1, p.z);
+      const target = new THREE.Vector3(bearGroup.position.x, bearGroup.position.y + 1.1, bearGroup.position.z);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x93c5fd, emissiveIntensity: 0.35 }));
+      ball.position.copy(start); scene.add(ball);
+      snowballs.push({ mesh: ball, velocity: target.sub(start).normalize().multiplyScalar(18), age: 0 });
+    }
+    function resetBear() {
+      bearHealth = 100; bearDefeated = false; bearRespawnTimer = 0; bearAttackTimer = 0;
+      bearGroup.position.copy(bearHome); bearGroup.visible = true; updateBearHealthUI();
+    }
+
     function resetHenQuestCycle() {
       questState = "catch";
       roastedHenMesh.visible = false;
@@ -1518,6 +1604,7 @@ const firebaseConfig = {
       if (e.code === "KeyE") handleDoorInteraction();
       if (e.code === "KeyG") handleQuestAction();
       if (e.code === "KeyC") toggleCurlUp();
+      if (e.code === "KeyH") throwSnowball();
       if (e.code === "KeyF" || e.code === "Space") launchFirework(null, true);
       if (e.code === "KeyT") {
         e.preventDefault();
@@ -1772,6 +1859,7 @@ const firebaseConfig = {
       }
     });
     document.getElementById("btn-curl").addEventListener("click", toggleCurlUp);
+    document.getElementById("btn-bear-hit").addEventListener("click", throwSnowball);
     document.getElementById("btn-firework").addEventListener("click", () => launchFirework(null, true));
     document.getElementById("btn-sound-toggle").addEventListener("click", () => {
       soundEnabled = !soundEnabled;
@@ -2003,8 +2091,9 @@ const firebaseConfig = {
                 const message = change.doc.data();
                 if (message.senderId && message.senderId !== playerId) {
                   if (typeof message.text === "string" && message.text.startsWith("__AURORA_FIREWORK__")) {
-                    // Do not replay old fireworks when someone joins a room.
                     if (!isInitialSnapshot) playRemoteFirework(message.text);
+                  } else if (typeof message.text === "string" && message.text === "__AURORA_BEAR_HIT__10") {
+                    if (!isInitialSnapshot) damageBear(10, true);
                   } else {
                     appendChatMessage(message.sender || "Friend", message.text || "", false);
                   }
@@ -2190,6 +2279,53 @@ const firebaseConfig = {
         henPos.set(hx, getTerrainHeight(hx, hz), hz);
         henGroup.position.copy(henPos);
         henGroup.rotation.y = -angle;
+      }
+
+      // Bear wanders around its den, approaches a nearby fox, and bumps once
+      // every 1.5 seconds while within striking distance.
+      if (bearDefeated) {
+        bearRespawnTimer -= dt;
+        if (bearRespawnTimer <= 0) resetBear();
+      } else {
+        const bp = bearGroup.position;
+        const pp = playerAvatar.root.position;
+        const distance = Math.hypot(pp.x - bp.x, pp.z - bp.z);
+        let tx = bearHome.x + Math.cos(elapsed * 0.32) * 4.5;
+        let tz = bearHome.z + Math.sin(elapsed * 0.32) * 4.5;
+        let bearSpeed = 1.05;
+        if (distance < 13) { tx = pp.x; tz = pp.z; bearSpeed = 2.35; }
+        const dx = tx - bp.x, dz = tz - bp.z, d = Math.hypot(dx, dz);
+        if (d > 0.25) {
+          const step = Math.min(d, bearSpeed * dt);
+          bp.x += dx / d * step; bp.z += dz / d * step;
+          bearGroup.rotation.y = Math.atan2(dx, dz);
+        }
+        bp.y += (getTerrainHeight(bp.x, bp.z) - bp.y) * Math.min(1, dt * 8);
+        bearAttackTimer = Math.max(0, bearAttackTimer - dt);
+        if (distance <= 2.65 && bearAttackTimer <= 0) {
+          playerHealth = Math.max(0, playerHealth - 5);
+          bearAttackTimer = 1.5;
+          updateHealthUI();
+          showToast("🐻 The forest bear bumped you! -5 health");
+          playChime(180, 0.16, "triangle");
+          if (playerHealth <= 0) respawnAtCabin();
+        }
+      }
+
+      // Snowball projectiles deal exactly 10 bear health per hit.
+      for (let i = snowballs.length - 1; i >= 0; i--) {
+        const shot = snowballs[i];
+        shot.age += dt;
+        shot.mesh.position.addScaledVector(shot.velocity, dt);
+        const bearTarget = new THREE.Vector3(bearGroup.position.x, bearGroup.position.y + 1.1, bearGroup.position.z);
+        if (!bearDefeated && shot.mesh.position.distanceTo(bearTarget) < 1.0) {
+          scene.remove(shot.mesh); shot.mesh.geometry.dispose(); shot.mesh.material.dispose();
+          snowballs.splice(i, 1); damageBear(10); continue;
+        }
+        if (shot.age > 1.2) {
+          scene.remove(shot.mesh); shot.mesh.geometry.dispose(); shot.mesh.material.dispose();
+          snowballs.splice(i, 1);
+        }
       }
 
       // Cold-weather survival: the forest becomes chilly far from the campfire.
