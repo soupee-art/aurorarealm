@@ -1270,9 +1270,6 @@ const firebaseConfig = {
       // room chat collection, so no extra Firestore rules or collections are needed.
       if (syncToRoom && currentRoomCode && !isSoloMode && playerId) {
         const eventText = `__AURORA_FIREWORK__${origin.x},${origin.y},${origin.z},${color},${secondaryColor}`;
-        if (broadcastChannel) {
-          broadcastChannel.postMessage({ type: "firework", text: eventText, senderId: playerId });
-        }
         if (firestoreReady && db) {
           addDoc(collection(db, "rooms", currentRoomCode, "messages"), {
             sender: foxName,
@@ -1677,6 +1674,7 @@ const firebaseConfig = {
     let chatUnsub = null;
     let roomUnsub = null;
     let broadcastChannel = null;
+    let chatHasLoadedInitialSnapshot = false;
 
     function playRemoteFirework(eventText) {
       if (typeof eventText !== "string" || !eventText.startsWith("__AURORA_FIREWORK__")) return;
@@ -1853,8 +1851,6 @@ const firebaseConfig = {
             if (msg.type === "chat") {
               appendChatMessage(msg.sender, msg.text, false);
               playChime(540, 0.1);
-            } else if (msg.type === "firework") {
-              playRemoteFirework(msg.text);
             } else if (msg.type === "state") {
               applyRemoteRoomState(msg);
             }
@@ -1865,6 +1861,7 @@ const firebaseConfig = {
         if (chatUnsub) { chatUnsub(); chatUnsub = null; }
 
         chatMessages.innerHTML = "";
+        chatHasLoadedInitialSnapshot = false;
 
         if (!solo) {
           const playersCol = collection(db, "rooms", code, "players");
@@ -1885,12 +1882,15 @@ const firebaseConfig = {
             limit(40)
           );
           chatUnsub = onSnapshot(msgQuery, (snapshot) => {
+            const isInitialSnapshot = !chatHasLoadedInitialSnapshot;
+            chatHasLoadedInitialSnapshot = true;
             snapshot.docChanges().forEach((change) => {
               if (change.type === "added") {
                 const message = change.doc.data();
                 if (message.senderId && message.senderId !== playerId) {
                   if (typeof message.text === "string" && message.text.startsWith("__AURORA_FIREWORK__")) {
-                    playRemoteFirework(message.text);
+                    // Do not replay old fireworks when someone joins a room.
+                    if (!isInitialSnapshot) playRemoteFirework(message.text);
                   } else {
                     appendChatMessage(message.sender || "Friend", message.text || "", false);
                   }
