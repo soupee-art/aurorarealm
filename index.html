@@ -1727,7 +1727,9 @@ const firebaseConfig = {
         setDoc(doc(db, "rooms", currentRoomCode, "players", playerId), {
           ...payload,
           updatedAt: Date.now()
-        }, { merge: true }).catch(() => {});
+        }, { merge: true }).catch((err) => {
+          console.error("AuroraRealm position write failed:", err);
+        });
       }
     }
 
@@ -2206,8 +2208,8 @@ const firebaseConfig = {
         }
       }
 
-      // Sync multiplayer transform ~12 times/sec
-      if (now - lastSyncTime > 85) {
+      // Sync multiplayer transform up to 4 times/sec to limit Firestore writes.
+      if (now - lastSyncTime > 250) {
         lastSyncTime = now;
         publishMultiplayerState();
       }
