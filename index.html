@@ -127,6 +127,7 @@
         <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-rose-100"><span>🐻 Forest Bear</span><span id="bear-health-value">100/100</span></div>
         <div class="mt-1 h-2 rounded-full bg-slate-950/70 overflow-hidden"><div id="bear-health-fill" class="h-full w-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-150"></div></div>
       </div>
+      <div id="treasure-counter" class="mt-2 text-[11px] font-bold text-amber-200">💎 TREASURES: 0/5</div>
       <div class="mt-2 flex items-center gap-2">
         <span class="text-[11px] text-rose-200 font-bold">❤️ HEALTH</span>
         <div class="h-2.5 flex-1 max-w-40 rounded-full bg-slate-950/70 border border-white/15 overflow-hidden">
@@ -1377,6 +1378,41 @@ const firebaseConfig = {
     playerAvatar.root.position.set(2, getTerrainHeight(2, 9), 9);
     scene.add(playerAvatar.root);
 
+    // ENCHANTED FOREST: two tiny fox companions that follow the local player.
+    const companionFoxes = [
+      { avatar: createFoxAvatar("#fbbf24", "Ember"), offset: new THREE.Vector3(-1.8, 0, 1.8), phase: 0 },
+      { avatar: createFoxAvatar("#c4b5fd", "Luna"), offset: new THREE.Vector3(1.8, 0, 2.5), phase: Math.PI }
+    ];
+    companionFoxes.forEach((pet) => { pet.avatar.root.scale.setScalar(0.58); pet.avatar.root.position.copy(playerAvatar.root.position).add(pet.offset); scene.add(pet.avatar.root); });
+
+    // Five glowing treasure chests are scattered through the forest.
+    const treasureChests = [];
+    let treasuresCollected = 0;
+    const treasureCounterEl = document.getElementById("treasure-counter");
+    const chestWoodMat = new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.72 });
+    const chestGoldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.62, roughness: 0.3 });
+    const chestGlowMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.72 });
+    function createTreasureChest(x, z, index) {
+      const chest = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 0.62), chestWoodMat); base.position.y = 0.34; base.castShadow = true; chest.add(base);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.2, 0.66), chestWoodMat); lid.position.y = 0.7; chest.add(lid);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.68), chestGoldMat); band.position.set(0, 0.48, 0); chest.add(band);
+      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.08), chestGoldMat); lock.position.set(0, 0.48, 0.36); chest.add(lock);
+      const glow = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), chestGlowMat); glow.position.y = 1.18; chest.add(glow);
+      chest.position.set(x, getTerrainHeight(x, z), z); chest.userData = { collected: false, index: index, glow: glow }; scene.add(chest); treasureChests.push(chest);
+    }
+    [[15,-22],[31,-15],[34,7],[8,-31],[-22,-20]].forEach(([x,z],i) => createTreasureChest(x,z,i));
+
+    // Bioluminescent mushrooms mark a magical trail through the eastern grove.
+    const mushroomStemMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.85 });
+    const mushroomCapMats = [0xf0abfc,0x67e8f9,0xa3e635].map(color => new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.42, roughness: 0.55 }));
+    [[10,-18],[19,-25],[28,-21],[34,-4],[8,-29],[22,13],[37,2]].forEach(([x,z],i) => {
+      const mushroom = new THREE.Group();
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.1,0.42,7), mushroomStemMat); stem.position.y = 0.21; mushroom.add(stem);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24,10,8), mushroomCapMats[i % mushroomCapMats.length]); cap.scale.y = 0.48; cap.position.y = 0.46; mushroom.add(cap);
+      mushroom.position.set(x,getTerrainHeight(x,z),z); scene.add(mushroom);
+    });
+
     // Remote Friend Avatar
     let friendAvatar = null;
     let friendTargetPos = null;
@@ -2247,6 +2283,36 @@ const firebaseConfig = {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
       elapsed += dt;
+
+      // Companions gently trail behind the player and bob as they walk.
+      companionFoxes.forEach((pet) => {
+        const yawNow = playerAvatar.root.rotation.y;
+        const ox = pet.offset.x * Math.cos(yawNow) + pet.offset.z * Math.sin(yawNow);
+        const oz = -pet.offset.x * Math.sin(yawNow) + pet.offset.z * Math.cos(yawNow);
+        const tx = playerAvatar.root.position.x + ox;
+        const tz = playerAvatar.root.position.z + oz;
+        const target = new THREE.Vector3(tx, getTerrainHeight(tx, tz), tz);
+        pet.avatar.root.position.lerp(target, Math.min(1, dt * 3.2));
+        const dx = playerAvatar.root.position.x - pet.avatar.root.position.x;
+        const dz = playerAvatar.root.position.z - pet.avatar.root.position.z;
+        if (Math.hypot(dx,dz) > 0.2) pet.avatar.root.rotation.y = Math.atan2(dx,dz);
+        pet.avatar.root.position.y += Math.sin(elapsed * 3.2 + pet.phase) * 0.025;
+        pet.avatar.tailGroup.rotation.z = Math.sin(elapsed * 4 + pet.phase) * 0.22;
+      });
+
+      // Collect nearby treasure; each chest can only be collected once.
+      treasureChests.forEach((chest) => {
+        if (chest.userData.collected) return;
+        chest.userData.glow.rotation.y = elapsed * 1.8;
+        chest.userData.glow.position.y = 1.18 + Math.sin(elapsed * 2.6 + chest.userData.index) * 0.12;
+        const distance = Math.hypot(playerAvatar.root.position.x - chest.position.x, playerAvatar.root.position.z - chest.position.z);
+        if (distance < 2.1) {
+          chest.userData.collected = true; chest.visible = false; treasuresCollected++;
+          if (treasureCounterEl) treasureCounterEl.textContent = "💎 TREASURES: " + treasuresCollected + "/5";
+          showToast(treasuresCollected === 5 ? "🏆 All forest treasures found! Amazing exploring!" : "✨ Treasure found! Keep exploring the enchanted forest!");
+          playChime(720 + treasuresCollected * 55, 0.28, "sine");
+        }
+      });
 
       // Animate the active forest quest beacon.
       trackBeacon.rotation.y = elapsed * 0.45;
