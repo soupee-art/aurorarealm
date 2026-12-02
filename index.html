@@ -1378,7 +1378,7 @@ const firebaseConfig = {
     playerAvatar.root.position.set(2, getTerrainHeight(2, 9), 9);
     scene.add(playerAvatar.root);
 
-        // Single reward chest beside the bear den. It unlocks after the bear encounter.
+    // Single reward chest beside the bear den. It unlocks after the bear encounter.
     let foodCount = 0;
     let rewardChestOpened = false;
     let chestHintTimer = 0;
@@ -2277,12 +2277,7 @@ const firebaseConfig = {
       lastTime = now;
       elapsed += dt;
 
-      // Companions gently trail behind the player and bob as they walk.
-      companionFoxes.forEach((pet) => {
-        const yawNow = playerAvatar.root.rotation.y;
-        const ox = pet.offset.x * Math.cos(yawNow) + pet.offset.z * Math.sin(yawNow);
-        const oz = -pet.offset.x * Math.sin(yawNow) + pet.offset.z * Math.cos(yawNow);
-        const tx = playerAvatar.root.positio      // The reward chest stays locked until the bear has been defeated.
+      // The reward chest stays locked until the bear has been defeated.
       chestGlow.rotation.y = elapsed * 1.7;
       chestGlow.position.y = 1.35 + Math.sin(elapsed * 2.4) * 0.1;
       chestHintTimer = Math.max(0, chestHintTimer - dt);
@@ -2298,7 +2293,15 @@ const firebaseConfig = {
         }
       }
 
-      // Animate the active forest quest beacon.      stars.rotation.y = elapsed * 0.008;
+      // Animate the active forest quest beacon.
+      trackBeacon.rotation.y = elapsed * 0.45;
+      berryBeacon.rotation.y = -elapsed * 0.4;
+      trackBeacon.position.y = getTerrainHeight(25, -17) + 0.08 + Math.sin(elapsed * 2.2) * 0.12;
+      berryBeacon.position.y = getTerrainHeight(12, -27) + 0.08 + Math.sin(elapsed * 2.5) * 0.12;
+
+      // Animate Aurora Borealis & Stars
+      auroraUniforms.uTime.value = elapsed;
+      stars.rotation.y = elapsed * 0.008;
 
       // Animate Campfire Flicker
       const flicker = 1 + Math.sin(elapsed * 14) * 0.12 + Math.cos(elapsed * 23) * 0.08;
@@ -2371,34 +2374,41 @@ const firebaseConfig = {
         }
       }
 
-      // Cold-weather survival: the forest becomes chilly far from the campfire.
-      // The cabin and campfire are safe warm zones that restore health.
-      const playerPosForHealth = playerAvatar.root.position;
-      const nearCabinWarmth = Math.hypot(playerPosForHealth.x - cabinPos.x, playerPosForHealth.z - cabinPos.z) < 9;
-      const nearFireWarmth = Math.hypot(playerPosForHealth.x - campfirePos.x, playerPosForHealth.z - campfirePos.z) < 8;
-      const farIntoForest = Math.hypot(playerPosForHealth.x, playerPosForHealth.z) > 28;
-      if (nearCabinWarmth || nearFireWarmth) {
-        playerHealth = Math.min(100, playerHealth + 8 * dt);
-      } else if (farIntoForest) {
-        playerHealth = Math.max(0, playerHealth - 3.5 * dt);
-      }
+      // Exploring the forest no longer drains health. Only the bear encounter can hurt the player.
       healthSyncTimer += dt;
-      if (healthSyncTimer >= 0.25) {
-        healthSyncTimer = 0;
-        updateHealthUI();
-      }
-      if (playerHealth <= 0) respawnAtCabin();
+      if (healthSyncTimer >= 0.25) { healthSyncTimer = 0; updateHealthUI(); }
 
       // Compute Horizontal Movement Input (Windows + Mobile Joystick)
       let moveForward = 0; // +1 forward, -1 backward
       let moveRight = 0;   // +1 right (D / Right Arrow), -1 left (A / Left Arrow)
 
       if (keys["KeyW"] || keys["ArrowUp"]) moveForward += 1;
-      if (keys["KeyS"] || keys["ArrowDown"])      // Exploring the forest no longer drains health. Only the bear encounter can hurt the player.
-      healthSyncTimer += dt;
-      if (healthSyncTimer >= 0.25) { healthSyncTimer = 0; updateHealthUI(); }
+      if (keys["KeyS"] || keys["ArrowDown"]) moveForward -= 1;
+      if (keys["KeyD"] || keys["ArrowRight"]) moveRight += 1;
+      if (keys["KeyA"] || keys["ArrowLeft"]) moveRight -= 1;
 
-      // Compute Horizontal Movement Input
+      if (joystickActive) {
+        moveRight += joystickVector.x;
+        moveForward -= joystickVector.y;
+      }
+
+      const len = Math.hypot(moveForward, moveRight);
+      if (len > 1) {
+        moveForward /= len;
+        moveRight /= len;
+      }
+
+      // Forward direction on XZ plane from yaw (yaw = 0 looks along -Z)
+      const forwardX = -Math.sin(yaw);
+      const forwardZ = -Math.cos(yaw);
+      // Right-hand perpendicular vector on XZ plane: (+cos(yaw), -sin(yaw))
+      // Verify: at yaw=0, forward=(0,-1), right=(+1,0) -> D moves +X (right), A moves -X (left)
+      const rightX = Math.cos(yaw);
+      const rightZ = -Math.sin(yaw);
+
+      const speed = 6.2;
+      const vx = (forwardX * moveForward + rightX * moveRight) * speed;
+      const vz = (forwardZ * moveForward + rightZ * moveRight) * speed;
 
       const curX = playerAvatar.root.position.x;
       const curZ = playerAvatar.root.position.z;
