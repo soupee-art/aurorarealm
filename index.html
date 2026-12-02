@@ -1218,6 +1218,8 @@ const firebaseConfig = {
     let foxName = "SnowFox";
     let foxCoat = "#f97316";
     let playerAvatar = createFoxAvatar(foxCoat, foxName);
+    // The fox model's nose points along local +Z; face the initial -Z view.
+    playerAvatar.root.rotation.y = Math.PI;
     playerAvatar.root.position.set(2, getTerrainHeight(2, 9), 9);
     scene.add(playerAvatar.root);
 
@@ -1714,7 +1716,8 @@ const firebaseConfig = {
         coat: foxCoat,
         x: Number(playerAvatar.root.position.x.toFixed(2)),
         z: Number(playerAvatar.root.position.z.toFixed(2)),
-        yaw: Number(yaw.toFixed(3)),
+        // Sync the fox's actual body heading, not the camera look direction.
+        yaw: Number(playerAvatar.root.rotation.y.toFixed(3)),
         doorOpen,
         questState
       };
@@ -1787,9 +1790,11 @@ const firebaseConfig = {
         isSoloMode = solo;
 
         const prevPos = playerAvatar.root.position.clone();
+        const prevHeading = playerAvatar.root.rotation.y;
         scene.remove(playerAvatar.root);
         playerAvatar = createFoxAvatar(foxCoat, foxName);
         playerAvatar.root.position.copy(prevPos);
+        playerAvatar.root.rotation.y = prevHeading;
         scene.add(playerAvatar.root);
 
         lobbyOverlay.classList.add("hidden");
@@ -2096,7 +2101,13 @@ const firebaseConfig = {
       // Smoothly update friend avatar if present
       if (friendAvatar && friendTargetPos) {
         friendAvatar.root.position.lerp(friendTargetPos, Math.min(1, dt * 8));
-        friendAvatar.root.rotation.y = friendTargetYaw;
+
+        // Interpolate the shortest angular distance to avoid sudden 360° flips.
+        const angleDelta = Math.atan2(
+          Math.sin(friendTargetYaw - friendAvatar.root.rotation.y),
+          Math.cos(friendTargetYaw - friendAvatar.root.rotation.y)
+        );
+        friendAvatar.root.rotation.y += angleDelta * Math.min(1, dt * 10);
         friendAvatar.tailGroup.rotation.z = Math.sin(elapsed * 4 + 1.2) * 0.18;
       }
 
