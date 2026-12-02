@@ -1238,6 +1238,12 @@ const firebaseConfig = {
       }
       friendTargetPos = new THREE.Vector3(data.x, getTerrainHeight(data.x, data.z), data.z);
       friendTargetYaw = data.yaw || 0;
+
+      // Mirror the other player's curled-up pose on this device.
+      if (typeof data.curledUp === "boolean" && friendAvatar) {
+        friendAvatar.bodyPivot.scale.y = data.curledUp ? 0.58 : 1.0;
+        friendAvatar.bodyPivot.position.y = data.curledUp ? -0.22 : 0.0;
+      }
     }
 
     // Camera & Perspective State (Start in FPP so user can look up at Aurora & Fireworks, toggleable to TPP)
@@ -1570,6 +1576,7 @@ const firebaseConfig = {
       playerAvatar.bodyPivot.position.y = isCurledUp ? -0.22 : 0.0;
       showToast(isCurledUp ? "🧣 Curled up cozy!" : "🦊 Back on your paws!");
       playChime(isCurledUp ? 410 : 530, 0.15);
+      publishMultiplayerState();
     }
 
     function handleQuestAction() {
@@ -1718,6 +1725,7 @@ const firebaseConfig = {
         z: Number(playerAvatar.root.position.z.toFixed(2)),
         // Sync the fox's actual body heading, not the camera look direction.
         yaw: Number(playerAvatar.root.rotation.y.toFixed(3)),
+        curledUp: isCurledUp,
         doorOpen,
         questState
       };
